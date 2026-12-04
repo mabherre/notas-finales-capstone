@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notas finales Capstone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical work tool, calm and exact, like an acta de evaluación
+   IDEA: a medicine-box label: each grupo is a labelled box with its dose (nota)
+   PICTURE: the rubric grid itself, large selectable cells, live nota beside each alumno
+   COLOUR and TYPE: white, navy #1b2a4a, mustard #e0a526, pale mustard #fbefc9; Schibsted Grotesk
+   LAYOUT: sticky header with tabs, one working column up to 1240px, tables in .scroll */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1426);--ink:light-dark(#141c2e,#eef1f7);--mut:light-dark(#5a6275,#a3acc0);--nv:#1b2a4a;--em:light-dark(#1b2a4a,#e0a526);--emi:light-dark(#fff,#141c2e);--mu:#e0a526;--pk:light-dark(#fbefc9,#3a2f12);--line:light-dark(#dfe3ea,#26324d);--card:light-dark(#fff,#131d33);--soft:light-dark(#f4f6fa,#172340)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{position:sticky;top:0;z-index:5;background:var(--nv);color:#fff;border-bottom:4px solid var(--mu);padding:12px max(5vw,16px);display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+header h1{font-size:20px;margin:0;font-weight:800;flex:1 1 auto}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:999px;font-weight:600;min-height:40px;display:inline-flex;align-items:center}
+nav a.on{background:var(--mu);color:#1b2a4a}
+.who{font-size:14px;background:rgba(0,0,0,.18);padding:6px 12px;border-radius:999px}
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px) 80px}
+h2{font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h3{font-size:20px;margin:0}
+.lead{color:var(--mut);margin:0 0 24px;max-width:70ch}
+.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 18px;min-height:44px;cursor:pointer;background:var(--ink);color:var(--bg)}
+.btn.em{background:var(--em);color:var(--emi)}.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}.btn:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.box{border:2px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--card)}
+.box .lab{background:var(--pk);padding:10px 14px;font-weight:800;display:flex;justify-content:space-between;gap:8px}
+.box .bd{padding:12px 14px}
+button.box{font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0;width:100%}
+button.box:hover{border-color:var(--em)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--soft);color:var(--mut);white-space:nowrap}
+.tag.ok{background:var(--nv);color:#fff}.tag.dr{background:var(--pk);color:var(--ink)}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:14px 0 26px}
+.names button{font:inherit;text-align:left;padding:14px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:56px}
+.names button:not(:disabled):hover{border-color:var(--em)}.names button:disabled{opacity:.45;cursor:not-allowed}
+.stu{border:2px solid var(--ink);border-radius:16px;margin:18px 0;overflow:hidden}
+.stu .lab{background:var(--pk);padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.stu .lab b{font-size:18px;flex:1 1 240px}
+.big{font-size:clamp(26px,4vw,34px);font-weight:800;line-height:1}
+.ind{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr);gap:8px 16px;padding:12px 16px;border-top:1px solid var(--line)}
+.ind p{margin:0;font-size:15px}.ind small{color:var(--mut)}
+.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.lv button{font:inherit;font-size:14px;font-weight:600;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;padding:6px}
+.lv button.on{background:var(--mu);border-color:var(--mu);color:#1b2a4a}
+.lv button:disabled{cursor:default}
+.bar{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--ink);padding:12px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px}
+.bar .grow{flex:1 1 200px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mut);white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.gh td{background:var(--pk);font-weight:800;border-bottom:2px solid var(--ink)}
+.gt{margin:26px 0 8px;border:2px solid var(--ink);border-radius:14px;overflow:hidden}.gt h3{background:var(--nv);color:#fff;padding:10px 14px;font-size:17px;border-bottom:4px solid var(--mu)}
+tr.sec td{background:var(--soft);font-weight:700;color:var(--mut);font-size:13px}tr.tot td{font-weight:800;background:var(--pk)}th.st{white-space:normal;min-width:120px;color:var(--ink)}
+td.k{font-weight:800}.scroll{overflow-x:auto}
+.msg{padding:14px 16px;border-radius:12px;background:var(--soft);margin:12px 0}.msg.err{background:var(--pk)}
+.drop{border:2.5px dashed var(--em);border-radius:16px;padding:28px;text-align:center;background:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+input[type=number],select{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+input[type=number]{width:90px}
+details{margin:10px 0}summary{cursor:pointer;font-weight:600}
+dialog{border:2px solid var(--ink);border-radius:16px;max-width:460px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.mini{font-size:12px;padding:2px 8px;min-height:28px;border-radius:6px}
+@media(max-width:700px){.ind{grid-template-columns:1fr}.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.lv button{transition:background .15s}}
+</style></head><body>
+<header><h1>Notas finales Capstone</h1><nav id="nav"></nav><span class="who" id="who">Conectando…</span></header>
+<main id="app"><p class="lead">Cargando datos compartidos…</p></main>
+<dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgB"></p><div class="row"><button class="btn ghost" id="dlgNo">Cancelar</button><button class="btn em" id="dlgOk">Confirmar</button></div></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+{
+const RUB = [{"t": "1. Presenta el proyecto considerando la relevancia, objetivos, metodología y desarrollo, de acuerdo a los estándares de calidad de la disciplina.", "d": ["Presenta el proyecto mencionando la relevancia, objetivos, metodología y desarrollo de este y todos los aspectos presentados cumplen con los estándares de calidad de la disciplina.", "Presenta el proyecto mencionando solo 2 o 3 aspectos de este (relevancia, objetivos, metodología y desarrollo) y todos los aspectos mencionados cumplen con los estándares de calidad de la disciplina.", "Presenta el proyecto mencionado algunos o todos los aspectos de este (relevancia, objetivos, metodología y desarrollo) y la mayoría de ellos no cumple con los estándares de calidad de la disciplina.", "Presenta el proyecto y los aspectos considerados no cumplen con los estándares de la disciplina."], "w": 15}, {"t": "2. Presenta las evidencias del Proyecto APT, dando cuenta del cumplimiento de los objetivos y de acuerdo a los estándares de la disciplina.", "d": ["Presenta evidencias que cumplen los estándares de la disciplina y dan cuenta del cumplimiento de los objetivos del Proyecto APT.", "Presenta evidencias que requieren ajustes menores de acuerdo a los estándares de la disciplina y dan cuenta del cumplimiento de los objetivos del Proyecto APT.", "Presenta evidencias que requieren ajustes mayores de acuerdo a los estándares de la disciplina y dan cuenta parcialmente del cumplimiento de los objetivos del Proyecto APT.", "Presenta evidencias finales que no cumplen los estándares de la disciplina o no presenta evidencias del Proyecto APT."], "w": 25}, {"t": "3. Responde las preguntas realizadas por la comisión, cumpliendo con los estándares de calidad de la disciplina.", "d": ["Responde todas las preguntas realizadas por la comisión cumpliendo con los estándares de calidad de la disciplina.", "Responde todas las preguntas realizadas por la comisión cumpliendo con los estándares de calidad de la disciplina, pero presentando leves imprecisiones.", "Responde todas o algunas de las preguntas realizadas por la comisión, pero presenta importantes fallas de acuerdo a los estándares de calidad de la disciplina.", "No responde las preguntas de la comisión o las respuestas no cumplen con los estándares de calidad de la disciplina."], "w": 20}, {"t": "4. Expone el Proyecto APT, considerando el formato y el tiempo establecido para la presentación.", "d": ["Expone el Proyecto APT, respetando el formato y tiempo establecidos por la disciplina.", "Expone el Proyecto APT, respetando el tiempo establecido para la presentación, pero algún aspecto del formato no cumple con lo establecido por la disciplina.", "Expone el Proyecto APT, pero excede el tiempo establecido para la presentación y la mayoría de los aspectos del formato no cumplen con lo establecido por la disciplina.", "La presentación no cumple el tiempo ni el formato establecido por la disciplina."], "w": 5}, {"t": "5. Expresa sus ideas con fluidez, claridad y precisión, utilizando lenguaje técnico propio de la disciplina.", "d": ["Expresa sus ideas con fluidez, claridad y precisión y siempre utiliza adecuadamente el lenguaje técnico de la disciplina.", "Expresa sus ideas cumpliendo con uno o dos de los tres elementos: fluidez, claridad y/o precisión y presenta errores menores en el lenguaje técnico de la disciplina.", "Expresa sus ideas cumpliendo con al menos uno de los tres elementos: fluidez, claridad y/o precisión y presenta errores importantes en el lenguaje técnico de la disciplina y presenta errores importantes en el lenguaje técnico de la disciplina.", "No expresa sus ideas con fluidez, ni claridad ni precisión ni con un lenguaje técnico de la disciplina que sea adecuado."], "w": 5}, {"t": "7. Entrega la documentación y evidencias requerida por la asignatura de acuerdo a la estrucutra y nombres solicitados, guardando todas las evidencias de avances en Git", "d": ["Entrega la documentación y evidencias requeridas por la asignatura de acuerdo a la estrucutra y nombres solicitados, guardando todas las evidencias de avances en Git", "Entrega la documentación y evidencias requeridas por la asignatura de acuerdo a la estrucutra y nombres solicitados, guardando algunas de las evidencias de avances en Git", "Entrega la documentación y evidencias requeridas por la asignatura sin una la estrucutra y nombres solicitados, guardando algunas de las evidencias de avances en Git", "No entrega a través de Git la documentación y evidencias de avance requeridas por la asignatura"], "w": 20}, {"t": "8. Expone el tema utilizando un lenguaje técnico disciplinar al presentar la propuesta y responde evidenciando un manejo de la información. *", "d": ["Expone el tema utilizando un lenguaje técnico disciplinar al presentar la propuesta y responde evidenciando un manejo de la información en todo momento", "Expone el tema utilizando un lenguaje técnico disciplinar al presentar la propuesta y responde evidenciando un manejo de la información la mayoría del tiempo.", "Expone el tema utilizando un lenguaje técnico disciplinar al presentar la propuesta y responde evidenciando un manejo de la información la mitad del tiempo.", "Expone el tema utilizando un lenguaje técnico disciplinar al presentar la propuesta y responde evidenciando un manejo de la información en menos de la mitad del tiempo."], "w": 10}];
+const SCALE = [1, 1, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.3, 1.3, 1.3, 1.3, 1.4, 1.4, 1.4, 1.4, 1.5, 1.5, 1.5, 1.5, 1.6, 1.6, 1.6, 1.6, 1.7, 1.7, 1.7, 1.7, 1.8, 1.8, 1.8, 1.8, 1.9, 1.9, 1.9, 1.9, 2, 2, 2, 2, 2.1, 2.1, 2.1, 2.1, 2.2, 2.2, 2.2, 2.2, 2.3, 2.3, 2.3, 2.3, 2.4, 2.4, 2.4, 2.4, 2.5, 2.5, 2.5, 2.5, 2.6, 2.6, 2.6, 2.6, 2.7, 2.7, 2.7, 2.7, 2.8, 2.8, 2.8, 2.8, 2.9, 2.9, 2.9, 2.9, 3, 3, 3, 3, 3.1, 3.1, 3.1, 3.1, 3.2, 3.2, 3.2, 3.2, 3.3, 3.3, 3.3, 3.3, 3.4, 3.4, 3.4, 3.4, 3.5, 3.5, 3.5, 3.5, 3.6, 3.6, 3.6, 3.6, 3.7, 3.7, 3.7, 3.7, 3.8, 3.8, 3.8, 3.8, 3.9, 3.9, 3.9, 3.9, 4, 4, 4, 4, 4.1, 4.1, 4.2, 4.2, 4.2, 4.3, 4.3, 4.3, 4.4, 4.4, 4.5, 4.5, 4.5, 4.6, 4.6, 4.6, 4.7, 4.7, 4.8, 4.8, 4.8, 4.9, 4.9, 4.9, 5, 5, 5.1, 5.1, 5.1, 5.2, 5.2, 5.2, 5.3, 5.3, 5.4, 5.4, 5.4, 5.5, 5.5, 5.5, 5.6, 5.6, 5.7, 5.7, 5.7, 5.8, 5.8, 5.8, 5.9, 5.9, 6, 6, 6, 6.1, 6.1, 6.1, 6.2, 6.2, 6.3, 6.3, 6.3, 6.4, 6.4, 6.4, 6.5, 6.5, 6.6, 6.6, 6.6, 6.7, 6.7, 6.7, 6.8, 6.8, 6.9, 6.9, 6.9, 7, 7]; // nota por puntaje, índice = puntaje*2 (0..100 en pasos de 0,5)
+const LV = [{k:'CL',n:'Completamente logrado',p:1},{k:'L',n:'Logrado',p:.6},{k:'LI',n:'Logro incipiente',p:.3},{k:'NL',n:'No logrado',p:0}];
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1 = x => Math.round((x + 1e-9) * 10) / 10;
+const fmt = x => x == null || isNaN(x) ? '—' : r1(x).toFixed(1).replace('.', ',');
+const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'x';
+const S = {db:null,user:null,uid:null,owner:false,roster:null,claims:{},evals:{},view:'evaluar',group:null,draft:null,preview:null,err:''};
+
+function points(sel){ if(!sel || sel.some(v => v == null || v < 0)) return null; return RUB.reduce((a,r,i) => a + r.w * LV[sel[i]].p, 0); }
+function nota(p){ return p == null ? null : SCALE[Math.round(p * 2)]; }
+function groups(){ const m = new Map(); for(const s of (S.roster?.students || [])){ if(!m.has(s.g)) m.set(s.g, {g:s.g, p:s.p, m:[]}); m.get(s.g).m.push(s); } return [...m.values()].sort((a,b) => a.g - b.g); }
+function me(){ return Object.values(S.claims).find(c => c.uid === S.uid) || null; }
+function isDoc(){ return S.owner || me()?.role === 'docente'; }
+function evaluators(){ const r = S.roster || {}; return [...(r.docentes||[]).map(n => ({name:n, role:'docente'})), ...(r.comision||[]).map(n => ({name:n, role:'comision'}))]; }
+function evalFor(name, g){ const c = S.claims[slug(name)]; if(!c) return null; const e = S.evals[c.uid]; return e?.groups?.[g] || null; }
+
+// Calcula notas de un alumno a partir de las evaluaciones registradas
+function calc(s){
+  const w = S.roster?.weights || {doc:70, com:30, mode:'pond'};
+  const per = evaluators().map(ev => { const e = evalFor(ev.name, s.g); const fin = e?.status === 'final'; const p = fin ? points(e.sel?.[s.k]) : null; return {...ev, st: e ? e.status : 'pend', p, n: nota(p)}; });
+  const avg = a => a.length ? a.reduce((x,y) => x + y, 0) / a.length : null;
+  const dn = per.filter(x => x.role === 'docente' && x.n != null).map(x => x.n);
+  const cn = per.filter(x => x.role === 'comision' && x.n != null).map(x => x.n);
+  const pd = avg(dn), pc = avg(cn); let cp4 = null;
+  if(w.mode === 'simple'){ const all = [...dn, ...cn]; if(dn.length && cn.length) cp4 = r1(avg(all)); }
+  else if(pd != null && pc != null) cp4 = r1(pd * w.doc / 100 + pc * w.com / 100);
+  const ce1 = cp4 == null ? null : r1(s.cp1 * .2 + s.cp2 * .2 + s.cp3 * .3 + cp4 * .3);
+  return {per, pd, pc, cp4, ce1};
+}
+
+function nav(){
+  const v = [['evaluar','Evaluar']]; if(isDoc()) v.push(['resumen','Resumen']); if(isDoc() || !S.roster) v.push(['cargar','Cargar planilla']);
+  $('#nav').innerHTML = v.map(([k,t]) => `<a href="#${k}" class="${S.view===k?'on':''}">${t}</a>`).join('');
+  const m = me(); $('#who').textContent = m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : (S.db ? 'Sin identificar' : 'Sin conexión');
+}
+function render(){
+  nav(); const a = $('#app');
+  if(!S.db){ a.innerHTML = `<h2>No hay conexión con la base compartida</h2><p class="lead">${esc(S.err || 'Abre esta página en claude.ai con tu sesión iniciada. Necesitas acceso de Editor para registrar notas.')}</p>`; return; }
+  if(S.view === 'cargar' && (isDoc() || (!S.roster && S.owner))) return vCargar(a);
+  if(!S.roster){ a.innerHTML = `<h2>Aún no se carga la planilla del curso</h2><p class="lead">${S.owner ? 'Ve a «Cargar planilla» y sube el archivo registro_calificaciones.' : 'Un docente debe cargar el registro de calificaciones antes de evaluar.'}</p>`; return; }
+  if(!me()) return vIdent(a);
+  if(S.view === 'resumen' && isDoc()) return vResumen(a);
+  if(S.group != null) return vRubrica(a);
+  return vGrupos(a);
+}
+
+function vIdent(a){
+  const list = evaluators();
+  const btn = ev => { const c = S.claims[slug(ev.name)]; return `<button data-claim="${esc(ev.name)}" data-role="${ev.role}" ${c ? 'disabled' : ''}><b>${esc(ev.name)}</b><br><small>${c ? 'Ya registrado en otro dispositivo' : 'Soy yo'}</small></button>`; };
+  a.innerHTML = `<h2>¿Quién eres?</h2><p class="lead">Elige tu nombre una sola vez. Queda asociado a tu cuenta y nadie más puede usarlo, así cada evaluador registra una sola nota por grupo.</p>
+  <h3>Docentes</h3><div class="names">${list.filter(e => e.role==='docente').map(btn).join('')}</div>
+  <h3>Comisión</h3><div class="names">${list.filter(e => e.role==='comision').map(btn).join('')}</div>${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}`;
+}
+async function claim(name, role){
+  const ref = S.db.doc('claims/' + slug(name));
+  try{
+    const l = await ref.acquire({holder: S.uid, ttlMs: 5000});
+    if(!l.acquired) throw new Error('Otra persona está tomando ese nombre en este momento.');
+    const cur = await ref.get();
+    if(cur.exists && cur.data().uid && cur.data().uid !== S.uid) throw new Error('Ese nombre ya fue tomado por otra cuenta.');
+    if(me()) throw new Error('Tu cuenta ya tiene un nombre asignado.');
+    await ref.set({name, role, uid: S.uid, at: new Date().toISOString()});
+    S.err = '';
+  }catch(e){ S.err = e.message || 'No se pudo registrar. Verifica que tengas acceso de Editor.'; render(); }
+}
+
+function myEval(g){ return S.evals[S.uid]?.groups?.[g] || null; }
+function vGrupos(a){
+  const gs = groups();
+  a.innerHTML = `<h2>Elige un grupo para evaluar</h2><p class="lead">Marca el nivel de logro de cada indicador para cada integrante. Cuando todos estén completos podrás registrar las notas; después ya no se pueden cambiar.</p>
+  <div class="grid">${gs.map(g => { const e = myEval(g.g); const st = e?.status === 'final' ? '<span class="tag ok">Registrado</span>' : e ? '<span class="tag dr">En curso</span>' : '<span class="tag">Pendiente</span>';
+    return `<button class="box" data-g="${g.g}"><div class="lab"><span>Grupo ${g.g}</span>${st}</div><div class="bd"><b>${esc(g.p)}</b><br><small>${g.m.map(s => esc(s.nombre)).join('<br>')}</small></div></button>`; }).join('')}</div>`;
+}
+
+function vRubrica(a){
+  const g = groups().find(x => x.g === S.group); if(!g){ S.group = null; return render(); }
+  const e = myEval(g.g); const fin = e?.status === 'final';
+  if(!S.draft) S.draft = JSON.parse(JSON.stringify(e?.sel || {}));
+  const sel = k => S.draft[k] || (S.draft[k] = RUB.map(() => -1));
+  const done = g.m.reduce((n,s) => n + sel(s.k).filter(v => v >= 0).length, 0), tot = g.m.length * RUB.length;
+  a.innerHTML = `<p><button class="btn ghost" id="back">← Volver a los grupos</button></p>
+  <h2>Grupo ${g.g} · ${esc(g.p)}</h2><p class="lead">${fin ? 'Ya registraste las notas de este grupo. Se muestran solo para consulta.' : 'Tus selecciones se guardan como borrador mientras avanzas.'}</p>
+  <details><summary>Ver descripción completa de la rúbrica</summary><div class="scroll"><table><tr><th>Indicador</th><th class="n">Peso</th>${LV.map(l => `<th>${l.n}</th>`).join('')}</tr>${RUB.map(r => `<tr><td>${esc(r.t)}</td><td class="n">${r.w}%</td>${r.d.map(d => `<td>${esc(d)}</td>`).join('')}</tr>`).join('')}</table></div></details>
+  ${g.m.map((s, si) => { const v = sel(s.k), p = points(v);
+    return `<section class="stu"><div class="lab"><b>${esc(s.nombre)}</b><span>Puntaje ${p == null ? '—' : String(p).replace('.', ',')}</span><span>Nota <span class="big">${fmt(nota(p))}</span></span>${!fin && si === 0 && g.m.length > 1 ? `<button class="btn ghost mini" data-copy="${esc(s.k)}">Copiar a todo el grupo</button>` : ''}</div>
+    ${RUB.map((r, i) => `<div class="ind"><p>${esc(r.t)} <small>· ${r.w}%</small></p><div class="lv">${LV.map((l, li) => `<button ${fin ? 'disabled' : ''} class="${v[i] === li ? 'on' : ''}" data-k="${esc(s.k)}" data-i="${i}" data-l="${li}" title="${esc(r.d[li])}">${l.n}</button>`).join('')}</div></div>`).join('')}</section>`; }).join('')}
+  <div class="bar"><span class="grow">${done} de ${tot} indicadores marcados${S.saving ? ' · guardando…' : ''}</span>${fin ? '<span class="tag ok">Notas registradas</span>' : `<button class="btn em" id="reg" ${done < tot ? 'disabled' : ''}>Registrar notas</button>`}</div>`;
+}
+let saveChain = Promise.resolve(), saveT = null;
+function saveMine(status){
+  const g = S.group, mine = JSON.parse(JSON.stringify(S.evals[S.uid] || {name: me().name, role: me().role, groups: {}}));
+  const prev = mine.groups[g]; if(prev?.status === 'final') return Promise.resolve();
+  const entry = {status, sel: S.draft, at: new Date().toISOString()};
+  if(status === 'final'){ entry.notas = {}; for(const [k, v] of Object.entries(S.draft)){ const p = points(v); entry.notas[k] = {p, n: nota(p)}; } }
+  mine.groups[g] = entry; mine.name = me().name; mine.role = me().role;
+  S.evals[S.uid] = mine;
+  S.saving = true;
+  return saveChain = saveChain.then(() => S.db.doc('evals/' + S.uid).set(mine)).then(() => { S.saving = false; }).catch(e => { S.saving = false; S.err = 'No se pudo guardar: ' + (e.message || e.code); alert2('Error al guardar', S.err); });
+}
+
+function vResumen(a){
+  const gs = groups(), evs = evaluators(), w = S.roster.weights || {doc:70, com:30, mode:'pond'};
+  const D = evs.filter(e => e.role === 'docente'), C = evs.filter(e => e.role === 'comision');
+  const n2 = x => x == null ? '—' : (Math.round(x * 100) / 100).toFixed(2).replace('.', ',');
+  const chip = (ev, g) => { const e = evalFor(ev.name, g); const c = e?.status === 'final' ? 'ok' : e ? 'dr' : ''; const t = e?.status === 'final' ? 'registrado' : e ? 'en curso' : 'pendiente';
+    return ` <span class="tag ${c}">${t}</span>${S.owner && e?.status === 'final' ? ` <button class="btn ghost mini" data-reopen="${esc(ev.name)}" data-g="${g}">Reabrir</button>` : ''}`; };
+  const blocks = gs.map(g => { const cs = g.m.map(s => calc(s)); const span = g.m.length + 1;
+    const evRow = ev => `<tr><td>${esc(ev.name)}${chip(ev, g.g)}</td>${cs.map(c => `<td class="n">${fmt(c.per.find(x => x.name === ev.name)?.n)}</td>`).join('')}</tr>`;
+    const valRow = (lab, f, cls = '') => `<tr class="${cls}"><td>${lab}</td>${g.m.map((s, i) => `<td class="n">${f(s, cs[i])}</td>`).join('')}</tr>`;
+    return `<div class="gt"><h3>Grupo ${g.g} · ${esc(g.p)}</h3><div class="scroll"><table>
+    <tr><th>Evaluador</th>${g.m.map(s => `<th class="n st">${esc(s.nombre)}</th>`).join('')}</tr>
+    <tr class="sec"><td colspan="${span}">Docentes</td></tr>${D.map(evRow).join('')}${valRow('Promedio docentes', (s, c) => n2(c.pd), 'tot')}
+    <tr class="sec"><td colspan="${span}">Comisión</td></tr>${C.map(evRow).join('')}${valRow('Promedio comisión', (s, c) => n2(c.pc), 'tot')}
+    <tr class="sec"><td colspan="${span}">Notas del alumno</td></tr>${valRow('CP1 (20%)', s => fmt(s.cp1))}${valRow('CP2 (20%)', s => fmt(s.cp2))}${valRow('CP3 (30%)', s => fmt(s.cp3))}${valRow('CP4 (30%)', (s, c) => fmt(c.cp4), 'tot')}${valRow('CE1 (100%)', (s, c) => fmt(c.ce1), 'tot')}
+    </table></div></div>`; }).join('');
+  const all = gs.flatMap(g => g.m), ready = all.filter(s => calc(s).cp4 != null).length;
+  a.innerHTML = `<h2>Resumen de calificaciones</h2><p class="lead">${ready} de ${all.length} alumnos tienen CP4. CP4 = ${w.mode === 'simple' ? 'promedio simple de todos los evaluadores' : `${w.doc}% promedio docentes + ${w.com}% promedio comisión`}; se calcula cuando hay al menos un docente y un miembro de comisión registrados. CE1 = 20% CP1 + 20% CP2 + 30% CP3 + 30% CP4, con un decimal.</p>
+  <div class="row"><button class="btn em" id="xls">Exportar a Excel</button><span id="xmsg" class="tag"></span></div>
+  ${blocks}
+  ${S.roster.sinGrupo?.length ? `<p class="msg">Sin grupo (no se consideran): ${S.roster.sinGrupo.map(esc).join(', ')}</p>` : ''}`;
+}
+
+// Excel con formato de la planilla de rúbrica: una hoja por grupo, con fórmulas
+function buildWorkbook(){
+  const NAVY = 'FF1B2A4A', MUS = 'FFE0A526', MUSL = 'FFFCEFC7', GRAY = 'FFECECEC', LG = 'FFD9D9D9';
+  const fill = c => ({type: 'pattern', pattern: 'solid', fgColor: {argb: c}});
+  const thin = {style: 'thin', color: {argb: 'FFBFBFBF'}}, border = {top: thin, left: thin, bottom: thin, right: thin};
+  const gs = groups(), evs = evaluators(), D = evs.filter(e => e.role === 'docente'), C = evs.filter(e => e.role === 'comision');
+  const ord = [...D, ...C], w = S.roster.weights || {doc: 70, com: 30, mode: 'pond'};
+  const L = n => { let s = ''; n++; while(n){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }; // índice 0 -> A
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Notas finales Capstone'; wb.calcProperties.fullCalcOnLoad = true;
+  const res = wb.addWorksheet('Resumen', {views: [{state: 'frozen', ySplit: 3}]});
+  const resRows = [];
+  for(const g of gs){
+    const name = ('Grupo ' + g.g).slice(0, 31), ws = wb.addWorksheet(name), q = `'${name}'`;
+    ws.columns = [{width: 11}, {width: 62}, {width: 22}, {width: 15}, {width: 12}, {width: 15}, {width: 12}, {width: 15}, {width: 12}, {width: 15}, {width: 12}];
+    ws.mergeCells('A1:K1'); const t1 = ws.getCell('A1'); t1.value = `Grupo ${g.g} · ${g.p}`; t1.font = {bold: true, size: 14, color: {argb: 'FFFFFFFF'}}; t1.fill = fill(NAVY);
+    const n = g.m.length, cs = g.m.map(s => calc(s));
+    // Tabla de integrantes (filas 4..)
+    ws.getCell('B2').value = 'Ponderación'; ws.getCell('B2').alignment = {horizontal: 'right'};
+    ws.getCell('G2').value = w.doc / 100; ws.getCell('H2').value = w.com / 100; ['G2', 'H2'].forEach(c => { ws.getCell(c).numFmt = '0%'; ws.getCell(c).fill = fill(MUSL); });
+    const hdr = ['Nº', 'INTEGRANTES', 'RUT', 'CP1 (20%)', 'CP2 (20%)', 'CP3 (30%)', 'Nota docentes', 'Nota comisión', 'CP4 (30%)', 'CE1 (100%)'];
+    hdr.forEach((h, i) => { const c = ws.getCell(3, i + 1); c.value = h; c.font = {bold: true, color: {argb: 'FFFFFFFF'}}; c.fill = fill(NAVY); c.alignment = {wrapText: true, horizontal: 'center', vertical: 'middle'}; c.border = border; });
+    // Matriz de notas por evaluador (filas = evaluadores, columnas = alumnos)
+    const mTop = 4 + n + 2; // fila título matriz
+    ws.getCell(mTop, 2).value = 'NOTAS POR EVALUADOR'; ws.getCell(mTop, 2).font = {bold: true};
+    const mh = mTop + 1; ws.getCell(mh, 1).value = 'Rol'; ws.getCell(mh, 2).value = 'Evaluador';
+    g.m.forEach((s, j) => { ws.getCell(mh, 3 + j).value = s.nombre; });
+    for(let j = 0; j < n + 2; j++){ const c = ws.getCell(mh, 1 + j); c.font = {bold: true, color: {argb: 'FFFFFFFF'}}; c.fill = fill(NAVY); c.alignment = {wrapText: true, vertical: 'middle'}; c.border = border; }
+    const evRow = {}; ord.forEach((ev, k) => { const r = mh + 1 + k; evRow[ev.name] = r; ws.getCell(r, 1).value = ev.role === 'docente' ? 'DOCENTE' : 'COMISIÓN'; ws.getCell(r, 1).fill = fill(ev.role === 'docente' ? MUSL : GRAY); ws.getCell(r, 2).value = ev.name; });
+    const dR = [mh + 1, mh + D.length], cR = [mh + 1 + D.length, mh + ord.length];
+    // Bloques de rúbrica: docentes primero, luego comisión
+    let r = cR[1] + 3;
+    for(const ev of ord){ const e = evalFor(ev.name, g.g), fin = e?.status === 'final';
+      g.m.forEach((s, j) => { const sel = fin ? (e.sel?.[s.k] || []) : [];
+        ws.getCell(r, 1).value = ev.role === 'docente' ? 'DOCENTE' : 'COMISIÓN'; ws.getCell(r, 1).fill = fill(MUSL); ws.getCell(r, 1).font = {bold: true};
+        ws.getCell(r, 2).value = `${ev.name} → ${s.nombre}${fin ? '' : ' (pendiente)'}`; ws.getCell(r, 3).value = 'Nivel de Logro';
+        ws.mergeCells(r, 4, r, 11); ws.getCell(r, 4).value = 'NIVELES DE LOGRO Y PUNTAJES';
+        ws.getCell(r + 1, 2).value = 'Aspectos a Evaluar';
+        ['Completamente logrado', 'Logrado', 'Logro Incipiente', 'No logrado'].forEach((h, k) => { ws.mergeCells(r + 1, 4 + 2 * k, r + 1, 5 + 2 * k); ws.getCell(r + 1, 4 + 2 * k).value = h; });
+        for(const rr of [r, r + 1]) for(let cc = 2; cc <= 11; cc++){ const c = ws.getCell(rr, cc); c.fill = fill(rr === r && cc === 2 ? MUS : LG); c.font = {bold: true}; c.alignment = {horizontal: cc > 3 ? 'center' : 'left', wrapText: true}; }
+        RUB.forEach((ind, i) => { const rr = r + 2 + i, wt = ind.w / 100, v = sel[i];
+          ws.getCell(rr, 2).value = ind.t; ws.getCell(rr, 2).alignment = {wrapText: true, vertical: 'top'};
+          ws.getCell(rr, 3).value = v >= 0 ? LV[v].n : '';
+          [100, 60, 30, 0].forEach((pct, k) => { const xc = 4 + 2 * k, mark = v === k ? 'X' : '';
+            ws.getCell(rr, xc).value = mark; ws.getCell(rr, xc).alignment = {horizontal: 'center'};
+            ws.getCell(rr, xc + 1).value = {formula: pct ? `IF(${L(xc - 1)}${rr}="X",${pct}*${wt},"")` : `IF(${L(xc - 1)}${rr}="X",0,"")`, result: mark ? pct * wt : ''}; });
+          for(let cc = 2; cc <= 11; cc++) ws.getCell(rr, cc).border = border; });
+        const a1 = r + 2, a2 = r + 8, pr = r + 9, nr = r + 10, p = fin ? points(sel) : null;
+        ws.getCell(pr, 2).value = 'Puntaje'; ws.getCell(pr, 3).value = {formula: `SUM(E${a1}:E${a2})+SUM(G${a1}:G${a2})+SUM(I${a1}:I${a2})+SUM(K${a1}:K${a2})`, result: p ?? 0};
+        ws.getCell(nr, 2).value = 'Nota'; ws.getCell(nr, 3).value = {formula: `IF(COUNTIF(D${a1}:K${a2},"X")<7,"",VLOOKUP(C${pr},ESCALA_IEP!$A$2:$B$202,2,FALSE))`, result: nota(p) ?? ''};
+        ws.getCell(nr, 3).numFmt = '0.0'; ws.getCell(nr, 3).font = {bold: true}; ws.getCell(nr, 3).fill = fill(MUSL);
+        [pr, nr].forEach(x => { ws.getCell(x, 2).font = {bold: true}; ws.getCell(x, 2).alignment = {horizontal: 'right'}; });
+        // la matriz apunta a la nota del bloque
+        const mc = ws.getCell(evRow[ev.name], 3 + j); mc.value = {formula: `IF(C${nr}="","",C${nr})`, result: nota(p) ?? ''}; mc.numFmt = '0.0';
+        r += 12; });
+    }
+    for(let k = 0; k < ord.length; k++) for(let j = 0; j < n + 2; j++) ws.getCell(mh + 1 + k, 1 + j).border = border;
+    // Filas de integrantes con fórmulas
+    g.m.forEach((s, j) => { const rr = 4 + j, col = L(2 + j), c = cs[j];
+      const vals = [s.n, s.nombre, s.rut, s.cp1, s.cp2, s.cp3];
+      vals.forEach((v, i) => ws.getCell(rr, i + 1).value = i >= 3 ? v : String(v));
+      ws.getCell(rr, 7).value = {formula: `IFERROR(AVERAGE(${col}${dR[0]}:${col}${dR[1]}),"")`, result: c.pd ?? ''};
+      ws.getCell(rr, 8).value = {formula: `IFERROR(AVERAGE(${col}${cR[0]}:${col}${cR[1]}),"")`, result: c.pc ?? ''};
+      ws.getCell(rr, 9).value = {formula: w.mode === 'simple' ? `IF(OR(G${rr}="",H${rr}=""),"",ROUND(AVERAGE(${col}${dR[0]}:${col}${cR[1]}),1))` : `IF(OR(G${rr}="",H${rr}=""),"",ROUND(G${rr}*$G$2+H${rr}*$H$2,1))`, result: c.cp4 ?? ''};
+      ws.getCell(rr, 10).value = {formula: `IF(I${rr}="","",ROUND(D${rr}*0.2+E${rr}*0.2+F${rr}*0.3+I${rr}*0.3,1))`, result: c.ce1 ?? ''};
+      for(let i = 1; i <= 10; i++){ const x = ws.getCell(rr, i); x.border = border; if(i >= 4) x.numFmt = i === 7 || i === 8 ? '0.00' : '0.0'; if(i >= 9){ x.font = {bold: true}; x.fill = fill(MUSL); } }
+      resRows.push({g, s, q, rr}); });
+  }
+  // Resumen general con referencias a cada hoja
+  res.mergeCells('A1:L1'); res.getCell('A1').value = `${S.roster.asignatura || 'Capstone'} · Notas finales`; res.getCell('A1').font = {bold: true, size: 14, color: {argb: 'FFFFFFFF'}}; res.getCell('A1').fill = fill(NAVY);
+  const rh = ['Grupo', 'Proyecto', 'Nº', 'RUT', 'Nombre', 'CP1 (20%)', 'CP2 (20%)', 'CP3 (30%)', 'Nota docentes', 'Nota comisión', 'CP4 (30%)', 'CE1 (100%)'];
+  res.columns = [8, 34, 6, 13, 42, 10, 10, 10, 12, 12, 11, 11].map(width => ({width}));
+  rh.forEach((h, i) => { const c = res.getCell(3, i + 1); c.value = h; c.font = {bold: true, color: {argb: 'FFFFFFFF'}}; c.fill = fill(NAVY); c.alignment = {wrapText: true, horizontal: 'center'}; c.border = border; });
+  resRows.forEach(({g, s, q, rr}, k) => { const r = 4 + k, c = calc(s);
+    res.getCell(r, 1).value = g.g; res.getCell(r, 2).value = g.p;
+    const refs = [['A', s.n], ['C', s.rut], ['B', s.nombre], ['D', s.cp1], ['E', s.cp2], ['F', s.cp3], ['G', c.pd ?? ''], ['H', c.pc ?? ''], ['I', c.cp4 ?? ''], ['J', c.ce1 ?? '']];
+    refs.forEach(([col, v], i) => { const x = res.getCell(r, 3 + i); x.value = {formula: `${q}!${col}${rr}`, result: v}; if(i >= 3) x.numFmt = i === 6 || i === 7 ? '0.00' : '0.0'; if(i >= 8){ x.font = {bold: true}; x.fill = fill(MUSL); } });
+    for(let i = 1; i <= 12; i++) res.getCell(r, i).border = border; });
+  const rub = wb.addWorksheet('RUBRICA');
+  rub.columns = [50, 40, 40, 40, 40, 14].map(width => ({width}));
+  ['Indicador de Evaluación', 'Completamente Logrado (100%)', 'Logrado (60%)', 'Logro incipiente (30%)', 'No logrado (0%)', 'Ponderación'].forEach((h, i) => { const c = rub.getCell(1, i + 1); c.value = h; c.font = {bold: true, color: {argb: 'FFFFFFFF'}}; c.fill = fill(NAVY); c.alignment = {wrapText: true}; });
+  RUB.forEach((x, i) => { [x.t, ...x.d, x.w / 100].forEach((v, k) => { const c = rub.getCell(2 + i, k + 1); c.value = v; c.alignment = {wrapText: true, vertical: 'top'}; c.border = border; if(k === 5) c.numFmt = '0%'; }); });
+  const es = wb.addWorksheet('ESCALA_IEP'); es.getCell('A1').value = 'Puntaje'; es.getCell('B1').value = 'Nota';
+  ['A1', 'B1'].forEach(c => { es.getCell(c).font = {bold: true, color: {argb: 'FFFFFFFF'}}; es.getCell(c).fill = fill(NAVY); });
+  SCALE.forEach((v, i) => { es.getCell(2 + i, 1).value = i / 2; es.getCell(2 + i, 2).value = v; });
+  return wb;
+}
+async function exportar(){
+  const m = $('#xmsg');
+  if(!window.ExcelJS){ m.textContent = 'No cargó la librería de Excel; recarga la página.'; return; }
+  const dl = await claude.use('downloads');
+  if(!dl){ m.textContent = 'La descarga no está disponible en esta vista.'; return; }
+  m.textContent = 'Generando…';
+  try{ const buf = await buildWorkbook().xlsx.writeBuffer(); await dl.save({filename: 'notas_finales_capstone.xlsx', data: new Uint8Array(buf)}); m.textContent = 'Archivo listo'; }
+  catch(e){ m.textContent = e.code === 'declined' ? 'Descarga cancelada' : 'No se pudo generar o descargar (' + (e.code || e.message) + ')'; }
+}
+
+function vCargar(a){
+  const r = S.roster, w = r?.weights || {doc:70, com:30, mode:'pond'}, p = S.preview;
+  a.innerHTML = `<h2>Cargar planilla del curso</h2><p class="lead">Sube el registro de calificaciones (.xlsx) con las hojas «Registro de calificaciones», «GRUPOS», «Docente» y «Comisión». Los alumnos se unen a su grupo por el RUT sin dígito verificador; quienes no tienen grupo quedan fuera.</p>
+  <label class="drop" style="display:block"><b>Elegir archivo Excel</b><br><small>o arrástralo aquí</small><br><input type="file" id="file" accept=".xlsx,.xls" style="margin-top:12px"></label>
+  ${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}
+  ${p ? `<div class="msg"><b>Vista previa:</b> ${p.students.length} alumnos en ${new Set(p.students.map(s => s.g)).size} grupos. Docentes: ${p.docentes.map(esc).join(', ')}. Comisión: ${p.comision.map(esc).join(', ')}.${p.sinGrupo.length ? `<br>Sin grupo (no se consideran): ${p.sinGrupo.map(esc).join(', ')}` : ''}${p.noReg.length ? `<br>En GRUPOS pero no en el registro: ${p.noReg.map(esc).join(', ')}` : ''}<div class="row"><button class="btn em" id="save">${r ? 'Reemplazar planilla' : 'Guardar planilla'}</button><button class="btn ghost" id="cancel">Cancelar</button></div>${r ? '<small>Las evaluaciones ya hechas se conservan.</small>' : ''}</div>` : ''}
+  ${r ? `<p class="msg">Planilla actual: ${esc(r.asignatura || '')} · ${r.students.length} alumnos · cargada ${esc(new Date(r.loadedAt).toLocaleString('es-CL'))}</p>
+  <h3>Ponderación de CP4</h3><div class="row"><select id="mode"><option value="pond" ${w.mode!=='simple'?'selected':''}>Promedio docentes y promedio comisión ponderados</option><option value="simple" ${w.mode==='simple'?'selected':''}>Promedio simple de todos los evaluadores</option></select>
+  <label>Docentes % <input type="number" id="wd" min="0" max="100" value="${w.doc}"></label><label>Comisión % <input type="number" id="wc" min="0" max="100" value="${w.com}"></label><button class="btn" id="sw">Guardar ponderación</button></div>
+  ${S.owner ? `<h3 style="margin-top:28px">Identidades registradas</h3><p class="lead">Como dueña de la página puedes liberar un nombre si alguien se registró por error.</p><div class="row">${Object.values(S.claims).map(c => `<span class="tag ok">${esc(c.name)}</span><button class="btn ghost mini" data-free="${esc(slug(c.name))}">Liberar</button>`).join(' ') || '<span class="tag">Nadie aún</span>'}</div>` : ''}` : ''}`;
+}
+function cellStr(v){ return v == null ? '' : String(v).trim(); }
+function num(v){ const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; }
+function body(rut){ const s = String(rut).replace(/[.\s]/g, ''); return s.includes('-') ? s.split('-')[0] : s.replace(/\D/g,'').slice(0, 8); }
+function parse(buf){
+  const wb = XLSX.read(buf, {type: 'array'}); const rows = n => XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ''});
+  const regN = wb.SheetNames.find(n => /registro/i.test(n)) || wb.SheetNames[0];
+  const R = rows(regN); const hi = R.findIndex(r => r.some(c => cellStr(c).toUpperCase() === 'RUT') && r.some(c => /^CP1/i.test(cellStr(c))));
+  if(hi < 0) throw new Error('No encontré la fila de encabezados (RUT, CP1…) en la hoja ' + regN + '.');
+  const H = R[hi].map(c => cellStr(c).toUpperCase()), col = re => H.findIndex(h => re.test(h));
+  const cR = col(/^RUT$/), cN = col(/^NOMBRE/), cI = col(/^N[º°O]?$/), c1 = col(/^CP1/), c2 = col(/^CP2/), c3 = col(/^CP3/);
+  const regs = R.slice(hi + 1).filter(r => cellStr(r[cR]) && /\d/.test(cellStr(r[cR]))).map(r => ({n: cellStr(r[cI]), rut: cellStr(r[cR]), nombre: cellStr(r[cN]), cp1: num(r[c1]), cp2: num(r[c2]), cp3: num(r[c3]), k: body(r[cR])}));
+  const gN = wb.SheetNames.find(n => /grupo/i.test(n)); if(!gN) throw new Error('El archivo no tiene la hoja GRUPOS.');
+  const G = rows(gN); const gh = G[0].map(c => cellStr(c).toLowerCase());
+  const gr = gh.findIndex(h => h.includes('rut')), gg = gh.findIndex(h => h.includes('grupo')), gp = gh.findIndex(h => h.includes('proyecto'));
+  const gmap = new Map(); const gnames = [];
+  for(const r of G.slice(1)){ if(!cellStr(r[gr]) || cellStr(r[gg]) === '') continue; const k = body(r[gr]); gmap.set(k, {g: Number(r[gg]), p: cellStr(r[gp])}); gnames.push({k, nombre: r.slice(1, 4).map(cellStr).join(' ')}); }
+  const pname = new Map(); for(const v of gmap.values()) if(!pname.has(v.g)) pname.set(v.g, v.p);
+  const students = [], sinGrupo = [];
+  for(const s of regs){ const m = gmap.get(s.k); if(m && !isNaN(m.g)) students.push({...s, g: m.g, p: pname.get(m.g)}); else sinGrupo.push(s.nombre); }
+  students.sort((a, b) => a.g - b.g || a.nombre.localeCompare(b.nombre));
+  const noReg = gnames.filter(x => !regs.some(s => s.k === x.k)).map(x => x.nombre);
+  const list = re => { const n = wb.SheetNames.find(x => re.test(x)); return n ? rows(n).map(r => cellStr(r[0])).filter(Boolean) : []; };
+  let docentes = list(/^docente/i), comision = list(/^comisi/i);
+  if(!docentes.length){ const i = R.findIndex(r => /docente/i.test(cellStr(r[0]))); if(i >= 0) for(let j = i; j < hi && j < i + 5; j++){ const v = cellStr(R[j][1]); if(v && (j === i || !cellStr(R[j][0]))) docentes.push(v); else if(j > i) break; } }
+  const asig = (R.find(r => /asignatura/i.test(cellStr(r[0]))) || [])[1] || '';
+  if(!students.length) throw new Error('Ningún alumno del registro calza con la hoja GRUPOS.');
+  if(!docentes.length) throw new Error('No encontré docentes (hoja «Docente»).');
+  return {asignatura: cellStr(asig), students, sinGrupo, noReg, docentes, comision};
+}
+
+function alert2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = 'none'; $('#dlgOk').textContent = 'Entendido'; $('#dlgOk').onclick = () => { d.close(); res(true); }; d.showModal(); }); }
+function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = ''; $('#dlgOk').textContent = 'Confirmar'; $('#dlgOk').onclick = () => { d.close(); res(true); }; $('#dlgNo').onclick = () => { d.close(); res(false); }; d.showModal(); }); }
+
+document.addEventListener('click', async ev => {
+  const t = ev.target.closest('button'); if(!t) return;
+  if(t.dataset.claim){ const ok = await confirm2('Confirmar identidad', `Vas a registrarte como ${t.dataset.claim}. Este nombre quedará asociado a tu cuenta.`); if(ok) await claim(t.dataset.claim, t.dataset.role); return; }
+  if(t.classList.contains('box') && t.dataset.g){ S.group = Number(t.dataset.g); S.draft = null; render(); scrollTo(0, 0); return; }
+  if(t.id === 'back'){ S.group = null; S.draft = null; render(); return; }
+  if(t.dataset.l != null && t.dataset.k){ S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 800); return; }
+  if(t.dataset.copy){ const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 800); return; }
+  if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); await saveMine('final'); render(); return; }
+  if(t.id === 'xls'){ exportar(); return; }
+  if(t.id === 'save'){ const p = S.preview; const w = S.roster?.weights || {doc:70, com:30, mode:'pond'};
+    try{ await S.db.doc('config/roster').set({...p, weights: w, loadedAt: new Date().toISOString()}); S.preview = null; S.err = ''; }catch(e){ S.err = 'No se pudo guardar: ' + (e.message || e.code); } render(); return; }
+  if(t.id === 'cancel'){ S.preview = null; render(); return; }
+  if(t.id === 'sw'){ const w = {mode: $('#mode').value, doc: +$('#wd').value, com: +$('#wc').value}; if(w.mode !== 'simple' && w.doc + w.com !== 100) return alert2('Ponderación', 'Los porcentajes deben sumar 100.'); await S.db.doc('config/roster').update({weights: w}); return; }
+  if(t.dataset.free){ const ok = await confirm2('Liberar identidad', 'La persona podrá volver a elegir su nombre. Sus evaluaciones guardadas no se borran pero dejarán de mostrarse hasta que se vuelva a identificar con la misma cuenta.'); if(ok) await S.db.doc('claims/' + t.dataset.free).delete(); return; }
+  if(t.dataset.reopen){ const c = S.claims[slug(t.dataset.reopen)]; const ok = await confirm2('Reabrir evaluación', `${t.dataset.reopen} podrá volver a modificar sus selecciones del grupo ${t.dataset.g}.`); if(!ok) return;
+    const ref = S.db.doc('evals/' + c.uid); const d = JSON.parse(JSON.stringify((await ref.get()).data())); d.groups[t.dataset.g].status = 'draft'; delete d.groups[t.dataset.g].notas; await ref.set(d); return; }
+});
+document.addEventListener('change', async ev => {
+  if(ev.target.id !== 'file') return; const f = ev.target.files[0]; if(!f) return;
+  try{ if(!window.XLSX) throw new Error('No cargó la librería de Excel; recarga la página.'); S.preview = parse(new Uint8Array(await f.arrayBuffer())); S.err = ''; }catch(e){ S.preview = null; S.err = e.message; } render();
+});
+document.addEventListener('dragover', e => { if(e.target.closest?.('.drop')) e.preventDefault(); });
+document.addEventListener('drop', async e => { if(!e.target.closest?.('.drop')) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if(!f) return; try{ S.preview = parse(new Uint8Array(await f.arrayBuffer())); S.err = ''; }catch(x){ S.err = x.message; } render(); });
+function route(){ const h = location.hash.slice(1); S.view = ['evaluar','resumen','cargar'].includes(h) ? h : 'evaluar'; if(S.view !== 'evaluar'){ S.group = null; S.draft = null; } render(); }
+addEventListener('hashchange', route);
+
+(async () => {
+  const timer = setTimeout(() => { if(!S.loaded){ S.err = 'La base compartida no responde todavía. Revisa tu conexión.'; render(); } }, 10000);
+  S.db = await claude.use('db'); S.user = await claude.use('user');
+  if(!S.db){ clearTimeout(timer); return render(); }
+  S.uid = await S.user?.id(); S.owner = (await S.user?.isOwner()) ?? false;
+  if(!S.uid){ S.db = null; S.err = 'Inicia sesión en claude.ai para usar esta página.'; clearTimeout(timer); return render(); }
+  const fail = e => { S.err = 'Error de conexión: ' + (e.message || e.code); render(); };
+  const rr = () => { if(S.view === 'evaluar' && S.group != null && !S.reloadRub) return; render(); };
+  S.db.doc('config/roster').onSnapshot(s => { S.roster = s.exists ? s.data() : null; if(!s.metadata.fromCache){ S.loaded = true; clearTimeout(timer); } render(); }, fail);
+  S.db.collection('claims').onSnapshot(q => { S.claims = {}; q.docs.forEach(d => S.claims[d.id] = d.data()); render(); }, fail);
+  S.db.collection('evals').onSnapshot(q => { const mine = S.evals[S.uid]; S.evals = {}; q.docs.forEach(d => S.evals[d.id] = d.data()); if(S.saving && mine) S.evals[S.uid] = mine;
+    if(S.view === 'evaluar' && S.group != null){ const e = myEval(S.group); if(e?.status === 'final' || !S.draft) { S.draft = null; render(); } else nav(); } else render(); }, fail);
+  route();
+})();
+}
+</script></body></html>
