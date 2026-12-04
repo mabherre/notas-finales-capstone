@@ -13,6 +13,8 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
 header{position:sticky;top:0;z-index:5;background:var(--nv);color:#fff;border-bottom:4px solid var(--mu);padding:12px max(5vw,16px);display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+
+.cbar{background:var(--pk);padding:8px max(5vw,16px);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-weight:600}.cbar select{max-width:100%}
 header h1{font-size:20px;margin:0;font-weight:800;flex:1 1 auto}
 nav{display:flex;gap:6px;flex-wrap:wrap}
 nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:999px;font-weight:600;min-height:40px;display:inline-flex;align-items:center}
@@ -69,6 +71,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 @media(prefers-reduced-motion:no-preference){.lv button{transition:background .15s}}
 </style></head><body>
 <header><h1>Notas finales Capstone</h1><nav id="nav"></nav><span class="who" id="who">Conectando…</span></header>
+<div id="cbar" class="cbar" hidden></div>
 <main id="app"><p class="lead">Cargando datos compartidos…</p></main>
 <dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgB"></p><div class="row"><button class="btn ghost" id="dlgNo">Cancelar</button><button class="btn em" id="dlgOk">Confirmar</button></div></dialog>
 <script src="config.js"></script>
@@ -88,10 +91,11 @@ const S = {roster:null,evs:[],me:null,mine:{},all:null,view:'evaluar',group:null
 const API = window.API_URL || '';
 async function api(action, body = {}){
   if(!API || API.includes('PEGAR')) throw new Error('Falta configurar la URL del servidor en config.js');
-  const cred = S.me ? {name: S.me.name, pin: S.me.pin} : {};
+  const cred = S.me ? {name: S.me.name, pin: S.me.pin} : {}; if(S.curso) cred.curso = S.curso;
   const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action, ...cred, ...body})});
   const j = await r.json(); if(!j.ok) throw new Error(j.error || 'Error del servidor'); return j;
 }
+function storeCurso(){ try{ localStorage.setItem('capstone-curso', S.curso || ''); }catch(e){} }
 function store(){ try{ S.me ? localStorage.setItem('capstone-me', JSON.stringify(S.me)) : localStorage.removeItem('capstone-me'); }catch(e){} }
 
 function points(sel){ if(!sel || sel.some(v => v == null || v < 0)) return null; return RUB.reduce((a,r,i) => a + r.w * LV[sel[i]].p, 0); }
@@ -119,6 +123,8 @@ function calc(s){
 function nav(){
   const v = [['evaluar','Evaluar']]; if(isDoc()) v.push(['resumen','Resumen']); if(isDoc() || !S.roster) v.push(['cargar','Cargar planilla']);
   $('#nav').innerHTML = v.map(([k,t]) => `<a href="#${k}" class="${S.view===k?'on':''}">${t}</a>`).join('') + (S.me ? '<a href="#salir" id="out">Salir</a>' : '');
+  const cb = $('#cbar'); cb.hidden = !S.cursos?.length;
+  if(S.cursos?.length) cb.innerHTML = `<label for="cursoSel">Planilla</label><select id="cursoSel">${S.cursos.map(c => `<option value="${esc(c.id)}" ${c.id === S.curso ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>`;
   const m = me(); $('#who').textContent = m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : 'Sin identificar';
 }
 function render(){
@@ -193,7 +199,7 @@ function vResumen(a){
   const blocks = gs.map(g => { const cs = g.m.map(s => calc(s)); const span = g.m.length + 1;
     const evRow = ev => `<tr><td>${esc(ev.name)}${chip(ev, g.g)}</td>${cs.map(c => `<td class="n">${fmt(c.per.find(x => x.name === ev.name)?.n)}</td>`).join('')}</tr>`;
     const valRow = (lab, f, cls = '') => `<tr class="${cls}"><td>${lab}</td>${g.m.map((s, i) => `<td class="n">${f(s, cs[i])}</td>`).join('')}</tr>`;
-    return `<div class="gt"><h3>Grupo ${g.g} · ${esc(g.p)}</h3><div class="scroll"><table>
+    return `<div class="gt"><h3 style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center"><span>Grupo ${g.g} · ${esc(g.p)}</span><button class="btn mini" style="background:var(--mu);color:#1b2a4a" data-clear="${g.g}">Limpiar notas del grupo</button></h3><div class="scroll"><table>
     <tr><th>Evaluador</th>${g.m.map(s => `<th class="n st">${esc(s.nombre)}</th>`).join('')}</tr>
     <tr class="sec"><td colspan="${span}">Docentes</td></tr>${D.map(evRow).join('')}${valRow('Promedio docentes', (s, c) => n2(c.pd), 'tot')}
     <tr class="sec"><td colspan="${span}">Comisión</td></tr>${C.map(evRow).join('')}${valRow('Promedio comisión', (s, c) => n2(c.pc), 'tot')}
@@ -304,15 +310,19 @@ async function exportar(){
 function vCargar(a){
   const r = S.roster, w = r?.weights || {doc:70, com:30, mode:'pond'}, p = S.preview;
   a.innerHTML = `<h2>Cargar planilla del curso</h2><p class="lead">Sube el registro de calificaciones (.xlsx) con las hojas «Registro de calificaciones», «GRUPOS», «Docente» y «Comisión». Los alumnos se unen a su grupo por el RUT sin dígito verificador; quienes no tienen grupo quedan fuera.</p>
-  ${!r ? '<div class="row"><label>Clave de administración <input type="password" id="adm" autocomplete="off" style="font-size:16px;min-height:44px;padding:8px;border-radius:8px;border:1.5px solid var(--line)"></label></div>' : ''}<label class="drop" style="display:block"><b>Elegir archivo Excel</b><br><small>o arrástralo aquí</small><br><input type="file" id="file" accept=".xlsx,.xls" style="margin-top:12px"></label>
+  ${!isDoc() ? '<div class="row"><label>Clave de administración <input type="password" id="adm" autocomplete="off" style="font-size:16px;min-height:44px;padding:8px;border-radius:8px;border:1.5px solid var(--line)"></label></div>' : ''}<label class="drop" style="display:block"><b>Elegir archivo Excel</b><br><small>o arrástralo aquí</small><br><input type="file" id="file" accept=".xlsx,.xls" style="margin-top:12px"></label>
   ${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}
-  ${p ? `<div class="msg"><b>Vista previa:</b> ${p.students.length} alumnos en ${new Set(p.students.map(s => s.g)).size} grupos. Docentes: ${p.docentes.map(esc).join(', ')}. Comisión: ${p.comision.map(esc).join(', ')}.${p.sinGrupo.length ? `<br>Sin grupo (no se consideran): ${p.sinGrupo.map(esc).join(', ')}` : ''}${p.noReg.length ? `<br>En GRUPOS pero no en el registro: ${p.noReg.map(esc).join(', ')}` : ''}<div class="row"><button class="btn em" id="save">${r ? 'Reemplazar planilla' : 'Guardar planilla'}</button><button class="btn ghost" id="cancel">Cancelar</button></div>${r ? '<small>Las evaluaciones ya hechas se conservan.</small>' : ''}</div>` : ''}
-  ${r ? `<p class="msg">Planilla actual: ${esc(r.asignatura || '')} · ${r.students.length} alumnos${r.loadedAt ? ' · cargada ' + esc(new Date(r.loadedAt).toLocaleString('es-CL')) : ''}</p>
+  ${p ? `<div class="msg"><b>Vista previa:</b> ${p.students.length} alumnos en ${new Set(p.students.map(s => s.g)).size} grupos. Docentes: ${p.docentes.map(esc).join(', ')}. Comisión: ${p.comision.map(esc).join(', ')}.${p.sinGrupo.length ? `<br>Sin grupo (no se consideran): ${p.sinGrupo.map(esc).join(', ')}` : ''}${p.noReg.length ? `<br>En GRUPOS pero no en el registro: ${p.noReg.map(esc).join(', ')}` : ''}<div class="row"><label style="flex:1 1 320px">Nombre de la planilla <input id="pname" maxlength="120" style="width:100%;font:inherit;font-size:16px;min-height:44px;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)"></label></div>
+  <div class="row"><button class="btn em" id="save">Guardar como planilla nueva</button>${r ? `<button class="btn" id="replace">Reemplazar «${esc(curName())}»</button>` : ''}<button class="btn ghost" id="cancel">Cancelar</button></div>${r ? '<small>Al reemplazar se conservan las evaluaciones ya hechas de esa planilla.</small>' : ''}</div>` : ''}
+  ${r ? `<h3 style="margin-top:28px">Planillas cargadas</h3><div class="scroll"><table><tr><th>Nombre</th><th>Cargada</th><th></th></tr>${S.cursos.map(c => `<tr><td>${esc(c.nombre)}${c.id === S.curso ? ' <span class="tag ok">en uso</span>' : ''}</td><td>${c.cargada ? esc(new Date(c.cargada).toLocaleString('es-CL')) : ''}</td><td>${c.id === S.curso ? (isDoc() ? '<button class="btn ghost mini" id="delc">Eliminar</button>' : '') : `<button class="btn ghost mini" data-usec="${esc(c.id)}">Usar esta</button>`}</td></tr>`).join('')}</table></div>
+  <p class="msg">Planilla en uso: ${esc(curName())} · ${r.students.length} alumnos</p>
   <h3>Ponderación de CP4</h3><div class="row"><select id="mode"><option value="pond" ${w.mode!=='simple'?'selected':''}>Promedio docentes y promedio comisión ponderados</option><option value="simple" ${w.mode==='simple'?'selected':''}>Promedio simple de todos los evaluadores</option></select>
   <label>Docentes % <input type="number" id="wd" min="0" max="100" value="${w.doc}"></label><label>Comisión % <input type="number" id="wc" min="0" max="100" value="${w.com}"></label><button class="btn" id="sw">Guardar ponderación</button></div>
   <h3 style="margin-top:28px">Identidades registradas</h3><p class="lead">Si alguien olvidó su PIN o eligió el nombre equivocado, libera el nombre para que cree un PIN nuevo. Sus evaluaciones se conservan.</p><div class="row">${S.evs.filter(c => c.claimed).map(c => `<span class="tag ok">${esc(c.name)}</span><button class="btn ghost mini" data-free="${esc(c.name)}">Liberar</button>`).join(' ') || '<span class="tag">Nadie aún</span>'}</div>` : ''}`;
   if($('#adm')) $('#adm').value = S.adm || '';
+  if($('#pname')) $('#pname').value = S.pname ?? (p?.nombre || '');
 }
+function curName(){ return S.cursos?.find(c => c.id === S.curso)?.nombre || ''; }
 function cellStr(v){ return v == null ? '' : String(v).trim(); }
 function num(v){ const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; }
 function body(rut){ const s = String(rut).replace(/[.\s]/g, ''); return s.includes('-') ? s.split('-')[0] : s.replace(/\D/g,'').slice(0, 8); }
@@ -340,13 +350,14 @@ function parse(buf){
   const asig = (R.find(r => /asignatura/i.test(cellStr(r[0]))) || [])[1] || '';
   if(!students.length) throw new Error('Ningún alumno del registro calza con la hoja GRUPOS.');
   if(!docentes.length) throw new Error('No encontré docentes (hoja «Docente»).');
-  return {asignatura: cellStr(asig), students, sinGrupo, noReg, docentes, comision};
+  const per = (R.find(r => /periodo/i.test(cellStr(r[0]))) || [])[1] || '';
+  return {asignatura: cellStr(asig), nombre: [cellStr(asig), cellStr(per)].filter(Boolean).join(' · '), students, sinGrupo, noReg, docentes, comision};
 }
 
 function alert2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = 'none'; $('#dlgOk').textContent = 'Entendido'; $('#dlgOk').onclick = () => { d.close(); res(true); }; d.showModal(); }); }
 function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = ''; $('#dlgOk').textContent = 'Confirmar'; $('#dlgOk').onclick = () => { d.close(); res(true); }; $('#dlgNo').onclick = () => { d.close(); res(false); }; d.showModal(); }); }
 
-document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; });
+document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; if(ev.target.id === 'pname') S.pname = ev.target.value; });
 document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } });
 document.addEventListener('click', async ev => {
   if(ev.target.id === 'out'){ ev.preventDefault(); S.me = null; S.mine = {}; S.all = null; store(); location.hash = 'evaluar'; await boot(); return; }
@@ -360,8 +371,15 @@ document.addEventListener('click', async ev => {
   if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); t.disabled = true; await saveMine('final'); S.draft = null; render(); return; }
   if(t.id === 'xls'){ exportar(); return; }
   if(t.id === 'refresh'){ t.disabled = true; await loadSummary(); render(); return; }
-  if(t.id === 'save'){ const p = S.preview; t.disabled = true;
-    try{ await api('upload', {roster: p, admin: S.adm || ''}); S.preview = null; S.err = ''; await loadInfo(); if(isDoc()) await loadSummary(); }catch(e){ S.err = 'No se pudo guardar: ' + e.message; } render(); return; }
+  if(t.id === 'save' || t.id === 'replace'){ const p = S.preview, nombre = ($('#pname')?.value || '').trim() || p.nombre || 'Planilla';
+    if(t.id === 'replace' && !(await confirm2('Reemplazar planilla', `Se reemplazarán los alumnos y grupos de «${curName()}». Las evaluaciones ya hechas se conservan.`))) return;
+    t.disabled = true;
+    try{ const r = await api('upload', {roster: p, nombre, admin: S.adm || '', reemplazar: t.id === 'replace' ? S.curso : ''}); S.preview = null; S.pname = undefined; S.err = ''; await switchCurso(r.curso, true); }catch(e){ S.err = 'No se pudo guardar: ' + e.message; render(); } return; }
+  if(t.dataset.usec){ await switchCurso(t.dataset.usec); return; }
+  if(t.id === 'delc'){ if(!(await confirm2('Eliminar planilla', `Se eliminará «${curName()}» y TODAS sus notas registradas. Esto no se puede deshacer.`))) return;
+    try{ await api('deleteCurso', {admin: S.adm || ''}); S.curso = ''; storeCurso(); await switchCurso(''); }catch(e){ alert2('Error', e.message); } return; }
+  if(t.dataset.clear){ const g = t.dataset.clear; if(!(await confirm2('Limpiar notas del grupo', `Se borrarán las notas de TODOS los evaluadores del grupo ${g}, también las ya registradas, para que puedan volver a evaluarlo. Esto no se puede deshacer.`))) return;
+    t.disabled = true; try{ const r = await api('clearGroup', {g: Number(g)}); await loadSummary(); alert2('Notas borradas', `Se borraron ${r.borradas} registros del grupo ${g}.`); }catch(e){ alert2('Error', e.message); } render(); return; }
   if(t.id === 'cancel'){ S.preview = null; render(); return; }
   if(t.id === 'sw'){ const w = {mode: $('#mode').value, doc: +$('#wd').value, com: +$('#wc').value}; if(w.mode !== 'simple' && w.doc + w.com !== 100) return alert2('Ponderación', 'Los porcentajes deben sumar 100.');
     try{ await api('weights', {weights: w}); S.roster.weights = w; alert2('Ponderación', 'Guardada.'); }catch(e){ alert2('Error', e.message); } render(); return; }
@@ -370,17 +388,27 @@ document.addEventListener('click', async ev => {
     try{ await api('reopen', {evaluador: t.dataset.reopen, g: Number(t.dataset.g)}); await loadSummary(); }catch(e){ alert2('Error', e.message); } render(); return; }
 });
 document.addEventListener('change', async ev => {
+  if(ev.target.id === 'cursoSel'){ await switchCurso(ev.target.value); return; }
   if(ev.target.id !== 'file') return; const f = ev.target.files[0]; if(!f) return;
   try{ if(!window.XLSX) throw new Error('No cargó la librería de Excel; recarga la página.'); S.preview = parse(new Uint8Array(await f.arrayBuffer())); S.err = ''; }catch(e){ S.preview = null; S.err = e.message; } render();
 });
 document.addEventListener('dragover', e => { if(e.target.closest?.('.drop')) e.preventDefault(); });
 document.addEventListener('drop', async e => { if(!e.target.closest?.('.drop')) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if(!f) return; try{ S.preview = parse(new Uint8Array(await f.arrayBuffer())); S.err = ''; }catch(x){ S.err = x.message; } render(); });
-function route(){ const h = location.hash.slice(1); if(h === 'salir') return; S.view = ['evaluar','resumen','cargar'].includes(h) ? h : 'evaluar'; if(S.view !== 'evaluar'){ S.group = null; S.draft = null; } if(S.view === 'evaluar' && S.me) loadMine().then(render).catch(() => {}); render(); }
+function route(){ const h = location.hash.slice(1); if(h === 'salir') return; S.view = ['evaluar','resumen','cargar'].includes(h) ? h : 'evaluar'; if(S.view !== 'evaluar'){ S.group = null; S.draft = null; } if(S.view === 'evaluar' && S.me) loadMine().then(render).catch(() => {}); if(S.view === 'resumen' && S.all && isDoc()) loadSummary().then(() => { if(S.view === 'resumen') render(); }); render(); }
 addEventListener('hashchange', route);
 
-async function loadInfo(){ const r = await api('info'); if(!S.all || !isDoc()) S.roster = r.roster; else if(r.roster) S.roster = {...S.roster, ...r.roster, students: S.roster.students}; S.evs = r.evaluadores || []; }
+async function loadInfo(){ const r = await api('info'); S.cursos = r.cursos || []; if(S.curso !== r.curso){ S.all = null; S.curso = r.curso; storeCurso(); }
+  if(!S.all || !isDoc()) S.roster = r.roster; else if(r.roster) S.roster = {...S.roster, ...r.roster, students: S.roster.students}; S.evs = r.evaluadores || []; }
+async function switchCurso(id, toResumen){
+  S.curso = id; storeCurso(); S.all = null; S.mine = {}; S.group = null; S.draft = null; S.preview = null;
+  $('#app').innerHTML = '<p class="lead">Cargando planilla…</p>';
+  try{ await loadInfo();
+    if(S.me){ try{ const r = await api('login'); S.me = {...r.me, pin: S.me.pin}; store(); await loadMine(); }catch(e){ S.me = null; store(); S.err = 'No figuras como evaluador en esta planilla; elige tu nombre.'; } }
+  }catch(e){ S.fatal = e.message; }
+  if(toResumen && isDoc()) location.hash = 'resumen'; render();
+}
 async function boot(){
-  S.fatal = ''; $('#app').innerHTML = '<p class="lead">Conectando con el servidor…</p>';
+  S.fatal = ''; $('#app').innerHTML = '<p class="lead">Conectando con el servidor…</p>'; try{ S.curso = localStorage.getItem('capstone-curso') || ''; }catch(e){}
   try{
     await loadInfo();
     try{ const saved = JSON.parse(localStorage.getItem('capstone-me') || 'null'); if(saved && !S.me){ S.me = saved; const r = await api('login'); S.me = {...r.me, pin: saved.pin}; await loadMine(); } }catch(e){ S.me = null; store(); }
