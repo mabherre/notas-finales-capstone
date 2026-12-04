@@ -1,5 +1,7 @@
 # Notas finales Capstone
 
+**Abrir la app:** https://mabherre.github.io/notas-finales-capstone/
+
 Aplicación web para registrar la evaluación de la Fase 3 (presentación final) de Capstone, calcular **CP4 (30%)** y la nota final **CE1 (100%)**. Funciona en GitHub Pages; los evaluadores **no necesitan cuenta**: entran con su nombre y un PIN.
 
 Los datos se guardan en una planilla de Google Sheets de la docente responsable, a través de un pequeño script (Google Apps Script).
