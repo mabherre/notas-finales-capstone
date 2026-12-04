@@ -35,7 +35,7 @@ button.box:hover{border-color:var(--em)}
 .tag.ok{background:var(--nv);color:#fff}.tag.dr{background:var(--pk);color:var(--ink)}
 .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:14px 0 26px}
 .names button{font:inherit;text-align:left;padding:14px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:56px}
-.names button:not(:disabled):hover{border-color:var(--em)}.names button:disabled{opacity:.45;cursor:not-allowed}
+.names button:not(:disabled):hover{border-color:var(--em)}.names button:disabled{opacity:.45;cursor:not-allowed}.names button.sel{border-color:var(--mu);background:var(--pk)}
 .stu{border:2px solid var(--ink);border-radius:16px;margin:18px 0;overflow:hidden}
 .stu .lab{background:var(--pk);padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .stu .lab b{font-size:18px;flex:1 1 240px}
@@ -71,6 +71,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 <header><h1>Notas finales Capstone</h1><nav id="nav"></nav><span class="who" id="who">Conectando…</span></header>
 <main id="app"><p class="lead">Cargando datos compartidos…</p></main>
 <dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgB"></p><div class="row"><button class="btn ghost" id="dlgNo">Cancelar</button><button class="btn em" id="dlgOk">Confirmar</button></div></dialog>
+<script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
@@ -83,15 +84,23 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const r1 = x => Math.round((x + 1e-9) * 10) / 10;
 const fmt = x => x == null || isNaN(x) ? '—' : r1(x).toFixed(1).replace('.', ',');
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'x';
-const S = {db:null,user:null,uid:null,owner:false,roster:null,claims:{},evals:{},view:'evaluar',group:null,draft:null,preview:null,err:''};
+const S = {roster:null,evs:[],me:null,mine:{},all:null,view:'evaluar',group:null,draft:null,preview:null,err:'',pick:null,busy:false};
+const API = window.API_URL || '';
+async function api(action, body = {}){
+  if(!API || API.includes('PEGAR')) throw new Error('Falta configurar la URL del servidor en config.js');
+  const cred = S.me ? {name: S.me.name, pin: S.me.pin} : {};
+  const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action, ...cred, ...body})});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error || 'Error del servidor'); return j;
+}
+function store(){ try{ S.me ? localStorage.setItem('capstone-me', JSON.stringify(S.me)) : localStorage.removeItem('capstone-me'); }catch(e){} }
 
 function points(sel){ if(!sel || sel.some(v => v == null || v < 0)) return null; return RUB.reduce((a,r,i) => a + r.w * LV[sel[i]].p, 0); }
 function nota(p){ return p == null ? null : SCALE[Math.round(p * 2)]; }
 function groups(){ const m = new Map(); for(const s of (S.roster?.students || [])){ if(!m.has(s.g)) m.set(s.g, {g:s.g, p:s.p, m:[]}); m.get(s.g).m.push(s); } return [...m.values()].sort((a,b) => a.g - b.g); }
-function me(){ return Object.values(S.claims).find(c => c.uid === S.uid) || null; }
-function isDoc(){ return S.owner || me()?.role === 'docente'; }
+function me(){ return S.me; }
+function isDoc(){ return S.me?.role === 'docente'; }
 function evaluators(){ const r = S.roster || {}; return [...(r.docentes||[]).map(n => ({name:n, role:'docente'})), ...(r.comision||[]).map(n => ({name:n, role:'comision'}))]; }
-function evalFor(name, g){ const c = S.claims[slug(name)]; if(!c) return null; const e = S.evals[c.uid]; return e?.groups?.[g] || null; }
+function evalFor(name, g){ return S.all?.[name]?.[g] || null; }
 
 // Calcula notas de un alumno a partir de las evaluaciones registradas
 function calc(s){
@@ -109,14 +118,14 @@ function calc(s){
 
 function nav(){
   const v = [['evaluar','Evaluar']]; if(isDoc()) v.push(['resumen','Resumen']); if(isDoc() || !S.roster) v.push(['cargar','Cargar planilla']);
-  $('#nav').innerHTML = v.map(([k,t]) => `<a href="#${k}" class="${S.view===k?'on':''}">${t}</a>`).join('');
-  const m = me(); $('#who').textContent = m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : (S.db ? 'Sin identificar' : 'Sin conexión');
+  $('#nav').innerHTML = v.map(([k,t]) => `<a href="#${k}" class="${S.view===k?'on':''}">${t}</a>`).join('') + (S.me ? '<a href="#salir" id="out">Salir</a>' : '');
+  const m = me(); $('#who').textContent = m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : 'Sin identificar';
 }
 function render(){
   nav(); const a = $('#app');
-  if(!S.db){ a.innerHTML = `<h2>No hay conexión con la base compartida</h2><p class="lead">${esc(S.err || 'Abre esta página en claude.ai con tu sesión iniciada. Necesitas acceso de Editor para registrar notas.')}</p>`; return; }
-  if(S.view === 'cargar' && (isDoc() || (!S.roster && S.owner))) return vCargar(a);
-  if(!S.roster){ a.innerHTML = `<h2>Aún no se carga la planilla del curso</h2><p class="lead">${S.owner ? 'Ve a «Cargar planilla» y sube el archivo registro_calificaciones.' : 'Un docente debe cargar el registro de calificaciones antes de evaluar.'}</p>`; return; }
+  if(S.fatal){ a.innerHTML = `<h2>No hay conexión con el servidor</h2><p class="lead">${esc(S.fatal)}</p><button class="btn" id="retry">Reintentar</button>`; return; }
+  if(S.view === 'cargar' && (isDoc() || !S.roster)) return vCargar(a);
+  if(!S.roster){ a.innerHTML = `<h2>Aún no se carga la planilla del curso</h2><p class="lead">Ve a «Cargar planilla» y sube el archivo registro_calificaciones con la clave de administración.</p>`; return; }
   if(!me()) return vIdent(a);
   if(S.view === 'resumen' && isDoc()) return vResumen(a);
   if(S.group != null) return vRubrica(a);
@@ -124,26 +133,26 @@ function render(){
 }
 
 function vIdent(a){
-  const list = evaluators();
-  const btn = ev => { const c = S.claims[slug(ev.name)]; return `<button data-claim="${esc(ev.name)}" data-role="${ev.role}" ${c ? 'disabled' : ''}><b>${esc(ev.name)}</b><br><small>${c ? 'Ya registrado en otro dispositivo' : 'Soy yo'}</small></button>`; };
-  a.innerHTML = `<h2>¿Quién eres?</h2><p class="lead">Elige tu nombre una sola vez. Queda asociado a tu cuenta y nadie más puede usarlo, así cada evaluador registra una sola nota por grupo.</p>
+  const list = S.evs, pk = S.pick;
+  const btn = ev => `<button data-pick="${esc(ev.name)}" class="${pk?.name === ev.name ? 'sel' : ''}"><b>${esc(ev.name)}</b><br><small>${ev.claimed ? 'Ingresar con mi PIN' : 'Primera vez: crear PIN'}</small></button>`;
+  const form = !pk ? '' : `<form id="pinf" class="msg" style="max-width:460px"><h3>${esc(pk.name)}</h3><p>${pk.claimed ? 'Ingresa tu PIN.' : 'Crea un PIN de 4 a 8 dígitos. Lo necesitarás cada vez que entres y nadie más podrá usar tu nombre.'}</p>
+    <div class="row"><input type="password" inputmode="numeric" autocomplete="off" id="pin" placeholder="PIN" maxlength="8" required>${pk.claimed ? '' : '<input type="password" inputmode="numeric" autocomplete="off" id="pin2" placeholder="Repite el PIN" maxlength="8" required>'}<button class="btn em" ${S.busy ? 'disabled' : ''}>${pk.claimed ? 'Entrar' : 'Crear PIN y entrar'}</button></div></form>`;
+  a.innerHTML = `<h2>¿Quién eres?</h2><p class="lead">Elige tu nombre. La primera vez creas un PIN; con él cada evaluador registra una sola nota por grupo y nadie más puede usar su nombre.</p>
   <h3>Docentes</h3><div class="names">${list.filter(e => e.role==='docente').map(btn).join('')}</div>
-  <h3>Comisión</h3><div class="names">${list.filter(e => e.role==='comision').map(btn).join('')}</div>${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}`;
+  <h3>Comisión</h3><div class="names">${list.filter(e => e.role==='comision').map(btn).join('')}</div>${form}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}`;
+  $('#pin')?.focus();
 }
-async function claim(name, role){
-  const ref = S.db.doc('claims/' + slug(name));
-  try{
-    const l = await ref.acquire({holder: S.uid, ttlMs: 5000});
-    if(!l.acquired) throw new Error('Otra persona está tomando ese nombre en este momento.');
-    const cur = await ref.get();
-    if(cur.exists && cur.data().uid && cur.data().uid !== S.uid) throw new Error('Ese nombre ya fue tomado por otra cuenta.');
-    if(me()) throw new Error('Tu cuenta ya tiene un nombre asignado.');
-    await ref.set({name, role, uid: S.uid, at: new Date().toISOString()});
-    S.err = '';
-  }catch(e){ S.err = e.message || 'No se pudo registrar. Verifica que tengas acceso de Editor.'; render(); }
+async function doLogin(){
+  const pk = S.pick, pin = $('#pin').value.trim(), pin2 = $('#pin2')?.value.trim();
+  if(!pk.claimed && pin !== pin2){ S.err = 'Los PIN no coinciden.'; return render(); }
+  S.busy = true; S.err = ''; render();
+  try{ const r = await api(pk.claimed ? 'login' : 'claim', {name: pk.name, pin}); S.me = {...r.me, pin}; store(); S.pick = null; await loadMine(); }
+  catch(e){ S.err = e.message; }
+  S.busy = false; render();
 }
+async function loadMine(){ const r = await api('mine'); S.mine = r.mine || {}; }
 
-function myEval(g){ return S.evals[S.uid]?.groups?.[g] || null; }
+function myEval(g){ return S.mine?.[g] || null; }
 function vGrupos(a){
   const gs = groups();
   a.innerHTML = `<h2>Elige un grupo para evaluar</h2><p class="lead">Marca el nivel de logro de cada indicador para cada integrante. Cuando todos estén completos podrás registrar las notas; después ya no se pueden cambiar.</p>
@@ -167,22 +176,20 @@ function vRubrica(a){
 }
 let saveChain = Promise.resolve(), saveT = null;
 function saveMine(status){
-  const g = S.group, mine = JSON.parse(JSON.stringify(S.evals[S.uid] || {name: me().name, role: me().role, groups: {}}));
-  const prev = mine.groups[g]; if(prev?.status === 'final') return Promise.resolve();
-  const entry = {status, sel: S.draft, at: new Date().toISOString()};
-  if(status === 'final'){ entry.notas = {}; for(const [k, v] of Object.entries(S.draft)){ const p = points(v); entry.notas[k] = {p, n: nota(p)}; } }
-  mine.groups[g] = entry; mine.name = me().name; mine.role = me().role;
-  S.evals[S.uid] = mine;
-  S.saving = true;
-  return saveChain = saveChain.then(() => S.db.doc('evals/' + S.uid).set(mine)).then(() => { S.saving = false; }).catch(e => { S.saving = false; S.err = 'No se pudo guardar: ' + (e.message || e.code); alert2('Error al guardar', S.err); });
+  const g = S.group; if(myEval(g)?.status === 'final') return Promise.resolve();
+  const sel = JSON.parse(JSON.stringify(S.draft)); S.saving = true;
+  return saveChain = saveChain.then(() => api('save', {g, sel, final: status === 'final'})).then(r => { S.mine = r.mine; S.saving = false; })
+    .catch(e => { S.saving = false; S.err = e.message; alert2('Error al guardar', e.message); });
 }
+async function loadSummary(){ S.sumErr = ''; try{ const r = await api('summary'); S.roster = r.roster; S.all = r.evals; S.sumAt = new Date(); }catch(e){ S.sumErr = e.message; } }
 
 function vResumen(a){
+  if(!S.all){ a.innerHTML = '<h2>Resumen de calificaciones</h2><p class="lead">Cargando notas…</p>'; if(!S.loadingSum){ S.loadingSum = true; loadSummary().then(() => { S.loadingSum = false; if(!S.all) S.all = {}; render(); }); } return; }
   const gs = groups(), evs = evaluators(), w = S.roster.weights || {doc:70, com:30, mode:'pond'};
   const D = evs.filter(e => e.role === 'docente'), C = evs.filter(e => e.role === 'comision');
   const n2 = x => x == null ? '—' : (Math.round(x * 100) / 100).toFixed(2).replace('.', ',');
   const chip = (ev, g) => { const e = evalFor(ev.name, g); const c = e?.status === 'final' ? 'ok' : e ? 'dr' : ''; const t = e?.status === 'final' ? 'registrado' : e ? 'en curso' : 'pendiente';
-    return ` <span class="tag ${c}">${t}</span>${S.owner && e?.status === 'final' ? ` <button class="btn ghost mini" data-reopen="${esc(ev.name)}" data-g="${g}">Reabrir</button>` : ''}`; };
+    return ` <span class="tag ${c}">${t}</span>${e?.status === 'final' ? ` <button class="btn ghost mini" data-reopen="${esc(ev.name)}" data-g="${g}">Reabrir</button>` : ''}`; };
   const blocks = gs.map(g => { const cs = g.m.map(s => calc(s)); const span = g.m.length + 1;
     const evRow = ev => `<tr><td>${esc(ev.name)}${chip(ev, g.g)}</td>${cs.map(c => `<td class="n">${fmt(c.per.find(x => x.name === ev.name)?.n)}</td>`).join('')}</tr>`;
     const valRow = (lab, f, cls = '') => `<tr class="${cls}"><td>${lab}</td>${g.m.map((s, i) => `<td class="n">${f(s, cs[i])}</td>`).join('')}</tr>`;
@@ -194,8 +201,8 @@ function vResumen(a){
     </table></div></div>`; }).join('');
   const all = gs.flatMap(g => g.m), ready = all.filter(s => calc(s).cp4 != null).length;
   a.innerHTML = `<h2>Resumen de calificaciones</h2><p class="lead">${ready} de ${all.length} alumnos tienen CP4. CP4 = ${w.mode === 'simple' ? 'promedio simple de todos los evaluadores' : `${w.doc}% promedio docentes + ${w.com}% promedio comisión`}; se calcula cuando hay al menos un docente y un miembro de comisión registrados. CE1 = 20% CP1 + 20% CP2 + 30% CP3 + 30% CP4, con un decimal.</p>
-  <div class="row"><button class="btn em" id="xls">Exportar a Excel</button><span id="xmsg" class="tag"></span></div>
-  ${blocks}
+  <div class="row"><button class="btn em" id="xls">Exportar a Excel</button><button class="btn ghost" id="refresh">Actualizar</button><span id="xmsg" class="tag">${S.sumAt ? 'Actualizado ' + esc(S.sumAt.toLocaleTimeString('es-CL')) : ''}</span></div>
+  ${S.sumErr ? `<p class="msg err">${esc(S.sumErr)}</p>` : ''}${blocks}
   ${S.roster.sinGrupo?.length ? `<p class="msg">Sin grupo (no se consideran): ${S.roster.sinGrupo.map(esc).join(', ')}</p>` : ''}`;
 }
 
@@ -288,23 +295,23 @@ function buildWorkbook(){
 async function exportar(){
   const m = $('#xmsg');
   if(!window.ExcelJS){ m.textContent = 'No cargó la librería de Excel; recarga la página.'; return; }
-  const dl = await claude.use('downloads');
-  if(!dl){ m.textContent = 'La descarga no está disponible en esta vista.'; return; }
   m.textContent = 'Generando…';
-  try{ const buf = await buildWorkbook().xlsx.writeBuffer(); await dl.save({filename: 'notas_finales_capstone.xlsx', data: new Uint8Array(buf)}); m.textContent = 'Archivo listo'; }
-  catch(e){ m.textContent = e.code === 'declined' ? 'Descarga cancelada' : 'No se pudo generar o descargar (' + (e.code || e.message) + ')'; }
+  try{ const buf = await buildWorkbook().xlsx.writeBuffer(); const url = URL.createObjectURL(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const l = document.createElement('a'); l.href = url; l.download = 'notas_finales_capstone.xlsx'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); m.textContent = 'Archivo descargado'; }
+  catch(e){ m.textContent = 'No se pudo generar (' + e.message + ')'; }
 }
 
 function vCargar(a){
   const r = S.roster, w = r?.weights || {doc:70, com:30, mode:'pond'}, p = S.preview;
   a.innerHTML = `<h2>Cargar planilla del curso</h2><p class="lead">Sube el registro de calificaciones (.xlsx) con las hojas «Registro de calificaciones», «GRUPOS», «Docente» y «Comisión». Los alumnos se unen a su grupo por el RUT sin dígito verificador; quienes no tienen grupo quedan fuera.</p>
-  <label class="drop" style="display:block"><b>Elegir archivo Excel</b><br><small>o arrástralo aquí</small><br><input type="file" id="file" accept=".xlsx,.xls" style="margin-top:12px"></label>
+  ${!r ? '<div class="row"><label>Clave de administración <input type="password" id="adm" autocomplete="off" style="font-size:16px;min-height:44px;padding:8px;border-radius:8px;border:1.5px solid var(--line)"></label></div>' : ''}<label class="drop" style="display:block"><b>Elegir archivo Excel</b><br><small>o arrástralo aquí</small><br><input type="file" id="file" accept=".xlsx,.xls" style="margin-top:12px"></label>
   ${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}
   ${p ? `<div class="msg"><b>Vista previa:</b> ${p.students.length} alumnos en ${new Set(p.students.map(s => s.g)).size} grupos. Docentes: ${p.docentes.map(esc).join(', ')}. Comisión: ${p.comision.map(esc).join(', ')}.${p.sinGrupo.length ? `<br>Sin grupo (no se consideran): ${p.sinGrupo.map(esc).join(', ')}` : ''}${p.noReg.length ? `<br>En GRUPOS pero no en el registro: ${p.noReg.map(esc).join(', ')}` : ''}<div class="row"><button class="btn em" id="save">${r ? 'Reemplazar planilla' : 'Guardar planilla'}</button><button class="btn ghost" id="cancel">Cancelar</button></div>${r ? '<small>Las evaluaciones ya hechas se conservan.</small>' : ''}</div>` : ''}
-  ${r ? `<p class="msg">Planilla actual: ${esc(r.asignatura || '')} · ${r.students.length} alumnos · cargada ${esc(new Date(r.loadedAt).toLocaleString('es-CL'))}</p>
+  ${r ? `<p class="msg">Planilla actual: ${esc(r.asignatura || '')} · ${r.students.length} alumnos${r.loadedAt ? ' · cargada ' + esc(new Date(r.loadedAt).toLocaleString('es-CL')) : ''}</p>
   <h3>Ponderación de CP4</h3><div class="row"><select id="mode"><option value="pond" ${w.mode!=='simple'?'selected':''}>Promedio docentes y promedio comisión ponderados</option><option value="simple" ${w.mode==='simple'?'selected':''}>Promedio simple de todos los evaluadores</option></select>
   <label>Docentes % <input type="number" id="wd" min="0" max="100" value="${w.doc}"></label><label>Comisión % <input type="number" id="wc" min="0" max="100" value="${w.com}"></label><button class="btn" id="sw">Guardar ponderación</button></div>
-  ${S.owner ? `<h3 style="margin-top:28px">Identidades registradas</h3><p class="lead">Como dueña de la página puedes liberar un nombre si alguien se registró por error.</p><div class="row">${Object.values(S.claims).map(c => `<span class="tag ok">${esc(c.name)}</span><button class="btn ghost mini" data-free="${esc(slug(c.name))}">Liberar</button>`).join(' ') || '<span class="tag">Nadie aún</span>'}</div>` : ''}` : ''}`;
+  <h3 style="margin-top:28px">Identidades registradas</h3><p class="lead">Si alguien olvidó su PIN o eligió el nombre equivocado, libera el nombre para que cree un PIN nuevo. Sus evaluaciones se conservan.</p><div class="row">${S.evs.filter(c => c.claimed).map(c => `<span class="tag ok">${esc(c.name)}</span><button class="btn ghost mini" data-free="${esc(c.name)}">Liberar</button>`).join(' ') || '<span class="tag">Nadie aún</span>'}</div>` : ''}`;
+  if($('#adm')) $('#adm').value = S.adm || '';
 }
 function cellStr(v){ return v == null ? '' : String(v).trim(); }
 function num(v){ const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; }
@@ -339,22 +346,28 @@ function parse(buf){
 function alert2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = 'none'; $('#dlgOk').textContent = 'Entendido'; $('#dlgOk').onclick = () => { d.close(); res(true); }; d.showModal(); }); }
 function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = ''; $('#dlgOk').textContent = 'Confirmar'; $('#dlgOk').onclick = () => { d.close(); res(true); }; $('#dlgNo').onclick = () => { d.close(); res(false); }; d.showModal(); }); }
 
+document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; });
+document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } });
 document.addEventListener('click', async ev => {
+  if(ev.target.id === 'out'){ ev.preventDefault(); S.me = null; S.mine = {}; S.all = null; store(); location.hash = 'evaluar'; await boot(); return; }
   const t = ev.target.closest('button'); if(!t) return;
-  if(t.dataset.claim){ const ok = await confirm2('Confirmar identidad', `Vas a registrarte como ${t.dataset.claim}. Este nombre quedará asociado a tu cuenta.`); if(ok) await claim(t.dataset.claim, t.dataset.role); return; }
+  if(t.id === 'retry'){ boot(); return; }
+  if(t.dataset.pick){ S.pick = S.evs.find(e => e.name === t.dataset.pick); S.err = ''; render(); return; }
   if(t.classList.contains('box') && t.dataset.g){ S.group = Number(t.dataset.g); S.draft = null; render(); scrollTo(0, 0); return; }
-  if(t.id === 'back'){ S.group = null; S.draft = null; render(); return; }
-  if(t.dataset.l != null && t.dataset.k){ S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 800); return; }
-  if(t.dataset.copy){ const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 800); return; }
-  if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); await saveMine('final'); render(); return; }
+  if(t.id === 'back'){ clearTimeout(saveT); S.group = null; S.draft = null; render(); return; }
+  if(t.dataset.l != null && t.dataset.k){ S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
+  if(t.dataset.copy){ const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
+  if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); t.disabled = true; await saveMine('final'); S.draft = null; render(); return; }
   if(t.id === 'xls'){ exportar(); return; }
-  if(t.id === 'save'){ const p = S.preview; const w = S.roster?.weights || {doc:70, com:30, mode:'pond'};
-    try{ await S.db.doc('config/roster').set({...p, weights: w, loadedAt: new Date().toISOString()}); S.preview = null; S.err = ''; }catch(e){ S.err = 'No se pudo guardar: ' + (e.message || e.code); } render(); return; }
+  if(t.id === 'refresh'){ t.disabled = true; await loadSummary(); render(); return; }
+  if(t.id === 'save'){ const p = S.preview; t.disabled = true;
+    try{ await api('upload', {roster: p, admin: S.adm || ''}); S.preview = null; S.err = ''; await loadInfo(); if(isDoc()) await loadSummary(); }catch(e){ S.err = 'No se pudo guardar: ' + e.message; } render(); return; }
   if(t.id === 'cancel'){ S.preview = null; render(); return; }
-  if(t.id === 'sw'){ const w = {mode: $('#mode').value, doc: +$('#wd').value, com: +$('#wc').value}; if(w.mode !== 'simple' && w.doc + w.com !== 100) return alert2('Ponderación', 'Los porcentajes deben sumar 100.'); await S.db.doc('config/roster').update({weights: w}); return; }
-  if(t.dataset.free){ const ok = await confirm2('Liberar identidad', 'La persona podrá volver a elegir su nombre. Sus evaluaciones guardadas no se borran pero dejarán de mostrarse hasta que se vuelva a identificar con la misma cuenta.'); if(ok) await S.db.doc('claims/' + t.dataset.free).delete(); return; }
-  if(t.dataset.reopen){ const c = S.claims[slug(t.dataset.reopen)]; const ok = await confirm2('Reabrir evaluación', `${t.dataset.reopen} podrá volver a modificar sus selecciones del grupo ${t.dataset.g}.`); if(!ok) return;
-    const ref = S.db.doc('evals/' + c.uid); const d = JSON.parse(JSON.stringify((await ref.get()).data())); d.groups[t.dataset.g].status = 'draft'; delete d.groups[t.dataset.g].notas; await ref.set(d); return; }
+  if(t.id === 'sw'){ const w = {mode: $('#mode').value, doc: +$('#wd').value, com: +$('#wc').value}; if(w.mode !== 'simple' && w.doc + w.com !== 100) return alert2('Ponderación', 'Los porcentajes deben sumar 100.');
+    try{ await api('weights', {weights: w}); S.roster.weights = w; alert2('Ponderación', 'Guardada.'); }catch(e){ alert2('Error', e.message); } render(); return; }
+  if(t.dataset.free){ const ok = await confirm2('Liberar identidad', `${t.dataset.free} podrá crear un PIN nuevo. Sus evaluaciones guardadas se conservan.`); if(!ok) return; try{ await api('release', {evaluador: t.dataset.free}); await loadInfo(); }catch(e){ alert2('Error', e.message); } render(); return; }
+  if(t.dataset.reopen){ const ok = await confirm2('Reabrir evaluación', `${t.dataset.reopen} podrá volver a modificar sus selecciones del grupo ${t.dataset.g}.`); if(!ok) return;
+    try{ await api('reopen', {evaluador: t.dataset.reopen, g: Number(t.dataset.g)}); await loadSummary(); }catch(e){ alert2('Error', e.message); } render(); return; }
 });
 document.addEventListener('change', async ev => {
   if(ev.target.id !== 'file') return; const f = ev.target.files[0]; if(!f) return;
@@ -362,22 +375,18 @@ document.addEventListener('change', async ev => {
 });
 document.addEventListener('dragover', e => { if(e.target.closest?.('.drop')) e.preventDefault(); });
 document.addEventListener('drop', async e => { if(!e.target.closest?.('.drop')) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if(!f) return; try{ S.preview = parse(new Uint8Array(await f.arrayBuffer())); S.err = ''; }catch(x){ S.err = x.message; } render(); });
-function route(){ const h = location.hash.slice(1); S.view = ['evaluar','resumen','cargar'].includes(h) ? h : 'evaluar'; if(S.view !== 'evaluar'){ S.group = null; S.draft = null; } render(); }
+function route(){ const h = location.hash.slice(1); if(h === 'salir') return; S.view = ['evaluar','resumen','cargar'].includes(h) ? h : 'evaluar'; if(S.view !== 'evaluar'){ S.group = null; S.draft = null; } if(S.view === 'evaluar' && S.me) loadMine().then(render).catch(() => {}); render(); }
 addEventListener('hashchange', route);
 
-(async () => {
-  const timer = setTimeout(() => { if(!S.loaded){ S.err = 'La base compartida no responde todavía. Revisa tu conexión.'; render(); } }, 10000);
-  S.db = await claude.use('db'); S.user = await claude.use('user');
-  if(!S.db){ clearTimeout(timer); return render(); }
-  S.uid = await S.user?.id(); S.owner = (await S.user?.isOwner()) ?? false;
-  if(!S.uid){ S.db = null; S.err = 'Inicia sesión en claude.ai para usar esta página.'; clearTimeout(timer); return render(); }
-  const fail = e => { S.err = 'Error de conexión: ' + (e.message || e.code); render(); };
-  const rr = () => { if(S.view === 'evaluar' && S.group != null && !S.reloadRub) return; render(); };
-  S.db.doc('config/roster').onSnapshot(s => { S.roster = s.exists ? s.data() : null; if(!s.metadata.fromCache){ S.loaded = true; clearTimeout(timer); } render(); }, fail);
-  S.db.collection('claims').onSnapshot(q => { S.claims = {}; q.docs.forEach(d => S.claims[d.id] = d.data()); render(); }, fail);
-  S.db.collection('evals').onSnapshot(q => { const mine = S.evals[S.uid]; S.evals = {}; q.docs.forEach(d => S.evals[d.id] = d.data()); if(S.saving && mine) S.evals[S.uid] = mine;
-    if(S.view === 'evaluar' && S.group != null){ const e = myEval(S.group); if(e?.status === 'final' || !S.draft) { S.draft = null; render(); } else nav(); } else render(); }, fail);
+async function loadInfo(){ const r = await api('info'); if(!S.all || !isDoc()) S.roster = r.roster; else if(r.roster) S.roster = {...S.roster, ...r.roster, students: S.roster.students}; S.evs = r.evaluadores || []; }
+async function boot(){
+  S.fatal = ''; $('#app').innerHTML = '<p class="lead">Conectando con el servidor…</p>';
+  try{
+    await loadInfo();
+    try{ const saved = JSON.parse(localStorage.getItem('capstone-me') || 'null'); if(saved && !S.me){ S.me = saved; const r = await api('login'); S.me = {...r.me, pin: saved.pin}; await loadMine(); } }catch(e){ S.me = null; store(); }
+  }catch(e){ S.fatal = e.message + '. Revisa tu conexión o la URL del servidor.'; }
   route();
-})();
+}
+boot();
 }
 </script></body></html>
