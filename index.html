@@ -89,9 +89,9 @@ const fmt = x => x == null || isNaN(x) ? '—' : r1(x).toFixed(1).replace('.', '
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'x';
 const S = {roster:null,evs:[],me:null,mine:{},all:null,view:'evaluar',group:null,draft:null,preview:null,err:'',pick:null,busy:false};
 const API = window.API_URL || '';
-async function api(action, body = {}){
+async function api(action, body = {}, as = null){
   if(!API || API.includes('PEGAR')) throw new Error('Falta configurar la URL del servidor en config.js');
-  const cred = S.me ? {name: S.me.name, pin: S.me.pin} : {}; if(S.curso) cred.curso = S.curso;
+  const cred = as || (S.me ? {name: S.me.name, pin: S.me.pin} : {}); if(!as && S.curso) cred.curso = S.curso;
   const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action, ...cred, ...body})});
   const j = await r.json(); if(!j.ok) throw new Error(j.error || 'Error del servidor'); return j;
 }
@@ -168,9 +168,9 @@ function vGrupos(a){
 
 function vRubrica(a){
   const g = groups().find(x => x.g === S.group); if(!g){ S.group = null; return render(); }
-  const e = myEval(g.g); const fin = e?.status === 'final';
+  const e = myEval(g.g); const fin = e?.status === 'final' || S.registering === g.g;
   const key = `${S.curso}|${me().name}|${g.g}`;
-  if(!S.draft || S.draftFor !== key || fin){ S.draft = JSON.parse(JSON.stringify(e?.sel || {})); S.draftFor = key; }
+  if(!S.draft || S.draftFor !== key || e?.status === 'final'){ S.draft = JSON.parse(JSON.stringify(e?.sel || {})); S.draftFor = key; }
   const sel = k => S.draft[k] || (S.draft[k] = RUB.map(() => -1));
   const done = g.m.reduce((n,s) => n + sel(s.k).filter(v => v >= 0).length, 0), tot = g.m.length * RUB.length;
   a.innerHTML = `<p><button class="btn ghost" id="back">← Volver a los grupos</button></p>
@@ -179,14 +179,15 @@ function vRubrica(a){
   ${g.m.map((s, si) => { const v = sel(s.k), p = points(v);
     return `<section class="stu"><div class="lab"><b>${esc(s.nombre)}</b><span>Puntaje ${p == null ? '—' : String(p).replace('.', ',')}</span><span>Nota <span class="big">${fmt(nota(p))}</span></span>${!fin && si === 0 && g.m.length > 1 ? `<button class="btn ghost mini" data-copy="${esc(s.k)}">Copiar a todo el grupo</button>` : ''}</div>
     ${RUB.map((r, i) => `<div class="ind"><p>${esc(r.t)} <small>· ${r.w}%</small></p><div class="lv">${LV.map((l, li) => `<button ${fin ? 'disabled' : ''} class="${v[i] === li ? 'on' : ''}" data-k="${esc(s.k)}" data-i="${i}" data-l="${li}" title="${esc(r.d[li])}">${l.n}</button>`).join('')}</div></div>`).join('')}</section>`; }).join('')}
-  <div class="bar"><span class="grow">${done} de ${tot} indicadores marcados${S.saving ? ' · guardando…' : ''}</span>${fin ? '<span class="tag ok">Notas registradas</span>' : `<button class="btn em" id="reg" ${done < tot ? 'disabled' : ''}>Registrar notas</button>`}</div>`;
+  <div class="bar"><span class="grow">${done} de ${tot} indicadores marcados${S.saving ? ' · guardando…' : ''}</span>${S.registering === g.g ? '<span class="tag dr">Registrando notas…</span>' : fin ? '<span class="tag ok">Notas registradas</span>' : `<button class="btn em" id="reg" ${done < tot ? 'disabled' : ''}>Registrar notas</button>`}</div>`;
 }
 let saveChain = Promise.resolve(), saveT = null;
 function saveMine(status){
   const g = S.group; if(g == null || !S.me || S.draftFor !== `${S.curso}|${S.me.name}|${g}` || myEval(g)?.status === 'final') return Promise.resolve();
   const sel = JSON.parse(JSON.stringify(S.draft)); S.saving = true;
-  return saveChain = saveChain.then(() => api('save', {g, sel, final: status === 'final'})).then(r => { S.mine = r.mine; S.saving = false; })
-    .catch(e => { S.saving = false; S.err = e.message; alert2('Error al guardar', e.message); });
+  const who = {name: S.me.name, pin: S.me.pin, curso: S.curso}, key = S.draftFor; // credenciales fijadas al momento de guardar
+  return saveChain = saveChain.then(() => api('save', {g, sel, final: status === 'final'}, who)).then(r => { if(S.me?.name === who.name && S.curso === who.curso) S.mine = r.mine; S.saving = false; })
+    .catch(e => { S.saving = false; if(S.draftFor === key) alert2('Error al guardar', e.message); });
 }
 async function loadSummary(){ S.sumErr = ''; try{ const r = await api('summary'); S.roster = r.roster; S.all = r.evals; S.sumAt = new Date(); }catch(e){ S.sumErr = e.message; } }
 
@@ -361,7 +362,7 @@ function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dl
 document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; if(ev.target.id === 'pname') S.pname = ev.target.value; });
 document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } });
 document.addEventListener('click', async ev => {
-  if(ev.target.id === 'out'){ ev.preventDefault(); clearTimeout(saveT); S.me = null; S.mine = {}; S.all = null; S.group = null; S.draft = null; S.draftFor = null; store(); location.hash = 'evaluar'; await boot(); return; }
+  if(ev.target.id === 'out'){ ev.preventDefault(); if(S.registering != null) return alert2('Espera un momento', 'Se están registrando las notas.'); if(saveT){ clearTimeout(saveT); saveT = null; saveMine('draft'); } await saveChain; S.me = null; S.mine = {}; S.all = null; S.group = null; S.draft = null; S.draftFor = null; store(); location.hash = 'evaluar'; await boot(); return; }
   const t = ev.target.closest('button'); if(!t) return;
   if(t.id === 'retry'){ boot(); return; }
   if(t.dataset.pick){ S.pick = S.evs.find(e => e.name === t.dataset.pick); S.err = ''; render(); return; }
@@ -369,7 +370,7 @@ document.addEventListener('click', async ev => {
   if(t.id === 'back'){ clearTimeout(saveT); S.group = null; S.draft = null; render(); return; }
   if(t.dataset.l != null && t.dataset.k){ if(myEval(S.group)?.status === 'final') return; S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
   if(t.dataset.copy){ if(myEval(S.group)?.status === 'final') return; const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
-  if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); t.disabled = true; await saveMine('final'); S.draft = null; render(); return; }
+  if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); S.registering = S.group; render(); await saveMine('final'); S.registering = null; S.draft = null; render(); return; }
   if(t.id === 'xls'){ exportar(); return; }
   if(t.id === 'refresh'){ t.disabled = true; await loadSummary(); render(); return; }
   if(t.id === 'save' || t.id === 'replace'){ const p = S.preview, nombre = ($('#pname')?.value || '').trim() || p.nombre || 'Planilla';
