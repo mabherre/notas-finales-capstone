@@ -152,7 +152,7 @@ async function doLogin(){
   const pk = S.pick, pin = $('#pin').value.trim(), pin2 = $('#pin2')?.value.trim();
   if(!pk.claimed && pin !== pin2){ S.err = 'Los PIN no coinciden.'; return render(); }
   S.busy = true; S.err = ''; render();
-  try{ const r = await api(pk.claimed ? 'login' : 'claim', {name: pk.name, pin}); S.me = {...r.me, pin}; store(); S.pick = null; await loadMine(); }
+  try{ const r = await api(pk.claimed ? 'login' : 'claim', {name: pk.name, pin}); S.me = {...r.me, pin}; store(); S.pick = null; S.group = null; S.draft = null; S.draftFor = null; await loadMine(); }
   catch(e){ S.err = e.message; }
   S.busy = false; render();
 }
@@ -169,7 +169,8 @@ function vGrupos(a){
 function vRubrica(a){
   const g = groups().find(x => x.g === S.group); if(!g){ S.group = null; return render(); }
   const e = myEval(g.g); const fin = e?.status === 'final';
-  if(!S.draft) S.draft = JSON.parse(JSON.stringify(e?.sel || {}));
+  const key = `${S.curso}|${me().name}|${g.g}`;
+  if(!S.draft || S.draftFor !== key || fin){ S.draft = JSON.parse(JSON.stringify(e?.sel || {})); S.draftFor = key; }
   const sel = k => S.draft[k] || (S.draft[k] = RUB.map(() => -1));
   const done = g.m.reduce((n,s) => n + sel(s.k).filter(v => v >= 0).length, 0), tot = g.m.length * RUB.length;
   a.innerHTML = `<p><button class="btn ghost" id="back">← Volver a los grupos</button></p>
@@ -182,7 +183,7 @@ function vRubrica(a){
 }
 let saveChain = Promise.resolve(), saveT = null;
 function saveMine(status){
-  const g = S.group; if(myEval(g)?.status === 'final') return Promise.resolve();
+  const g = S.group; if(g == null || !S.me || S.draftFor !== `${S.curso}|${S.me.name}|${g}` || myEval(g)?.status === 'final') return Promise.resolve();
   const sel = JSON.parse(JSON.stringify(S.draft)); S.saving = true;
   return saveChain = saveChain.then(() => api('save', {g, sel, final: status === 'final'})).then(r => { S.mine = r.mine; S.saving = false; })
     .catch(e => { S.saving = false; S.err = e.message; alert2('Error al guardar', e.message); });
@@ -360,14 +361,14 @@ function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dl
 document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; if(ev.target.id === 'pname') S.pname = ev.target.value; });
 document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } });
 document.addEventListener('click', async ev => {
-  if(ev.target.id === 'out'){ ev.preventDefault(); S.me = null; S.mine = {}; S.all = null; store(); location.hash = 'evaluar'; await boot(); return; }
+  if(ev.target.id === 'out'){ ev.preventDefault(); clearTimeout(saveT); S.me = null; S.mine = {}; S.all = null; S.group = null; S.draft = null; S.draftFor = null; store(); location.hash = 'evaluar'; await boot(); return; }
   const t = ev.target.closest('button'); if(!t) return;
   if(t.id === 'retry'){ boot(); return; }
   if(t.dataset.pick){ S.pick = S.evs.find(e => e.name === t.dataset.pick); S.err = ''; render(); return; }
   if(t.classList.contains('box') && t.dataset.g){ S.group = Number(t.dataset.g); S.draft = null; render(); scrollTo(0, 0); return; }
   if(t.id === 'back'){ clearTimeout(saveT); S.group = null; S.draft = null; render(); return; }
-  if(t.dataset.l != null && t.dataset.k){ S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
-  if(t.dataset.copy){ const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
+  if(t.dataset.l != null && t.dataset.k){ if(myEval(S.group)?.status === 'final') return; S.draft[t.dataset.k][+t.dataset.i] = +t.dataset.l; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
+  if(t.dataset.copy){ if(myEval(S.group)?.status === 'final') return; const src = S.draft[t.dataset.copy]; for(const s of groups().find(g => g.g === S.group).m) S.draft[s.k] = [...src]; const y = scrollY; render(); scrollTo(0, y); clearTimeout(saveT); saveT = setTimeout(() => saveMine('draft'), 1200); return; }
   if(t.id === 'reg'){ const ok = await confirm2('Registrar notas', 'Una vez registradas, las notas de este grupo no se pueden modificar. ¿Continuar?'); if(!ok) return; clearTimeout(saveT); t.disabled = true; await saveMine('final'); S.draft = null; render(); return; }
   if(t.id === 'xls'){ exportar(); return; }
   if(t.id === 'refresh'){ t.disabled = true; await loadSummary(); render(); return; }
