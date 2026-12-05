@@ -91,7 +91,7 @@ const S = {roster:null,evs:[],me:null,mine:{},all:null,view:'evaluar',group:null
 const API = window.API_URL || '';
 async function api(action, body = {}, as = null){
   if(!API || API.includes('PEGAR')) throw new Error('Falta configurar la URL del servidor en config.js');
-  const cred = as || (S.me ? {name: S.me.name, pin: S.me.pin} : {}); if(!as && S.curso) cred.curso = S.curso;
+  const cred = as || (S.me?.admin ? {admin: S.me.key} : S.me ? {name: S.me.name, pin: S.me.pin} : {}); if(!as && S.curso) cred.curso = S.curso;
   const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action, ...cred, ...body})});
   const j = await r.json(); if(!j.ok) throw new Error(j.error || 'Error del servidor'); return j;
 }
@@ -125,7 +125,7 @@ function nav(){
   $('#nav').innerHTML = v.map(([k,t]) => `<a href="#${k}" class="${S.view===k?'on':''}">${t}</a>`).join('') + (S.me ? '<a href="#salir" id="out">Salir</a>' : '');
   const cb = $('#cbar'); cb.hidden = !S.cursos?.length;
   if(S.cursos?.length) cb.innerHTML = `<label for="cursoSel">Planilla</label><select id="cursoSel">${S.cursos.map(c => `<option value="${esc(c.id)}" ${c.id === S.curso ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>`;
-  const m = me(); $('#who').textContent = m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : 'Sin identificar';
+  const m = me(); $('#who').textContent = m?.admin ? 'Administración' : m ? `${m.name} · ${m.role === 'docente' ? 'Docente' : 'Comisión'}` : 'Sin identificar';
 }
 function render(){
   nav(); const a = $('#app');
@@ -145,7 +145,9 @@ function vIdent(a){
     <div class="row"><input type="password" inputmode="numeric" autocomplete="off" id="pin" placeholder="PIN" maxlength="8" required>${pk.claimed ? '' : '<input type="password" inputmode="numeric" autocomplete="off" id="pin2" placeholder="Repite el PIN" maxlength="8" required>'}<button class="btn em" ${S.busy ? 'disabled' : ''}>${pk.claimed ? 'Entrar' : 'Crear PIN y entrar'}</button></div></form>`;
   a.innerHTML = `<h2>¿Quién eres?</h2><p class="lead">Elige tu nombre. La primera vez creas un PIN; con él cada evaluador registra una sola nota por grupo y nadie más puede usar su nombre.</p>
   <h3>Docentes</h3><div class="names">${list.filter(e => e.role==='docente').map(btn).join('')}</div>
-  <h3>Comisión</h3><div class="names">${list.filter(e => e.role==='comision').map(btn).join('')}</div>${form}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}`;
+  <h3>Comisión</h3><div class="names">${list.filter(e => e.role==='comision').map(btn).join('')}</div>${form}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ''}
+  <details style="margin-top:32px" ${S.showAdm ? 'open' : ''}><summary>Entrar como administración</summary><form id="admf" class="msg" style="max-width:460px"><p>Con la clave de administración del script puedes ver el resumen, cargar o eliminar planillas, limpiar notas y liberar PIN, aunque no figures como evaluadora en la planilla elegida.</p>
+  <div class="row"><input type="password" id="admk" autocomplete="off" placeholder="Clave de administración" required style="font-size:16px;min-height:44px;padding:8px;border-radius:8px;border:1.5px solid var(--line)"><button class="btn em" ${S.busy ? 'disabled' : ''}>Entrar</button></div></form></details>`;
   $('#pin')?.focus();
 }
 async function doLogin(){
@@ -156,10 +158,17 @@ async function doLogin(){
   catch(e){ S.err = e.message; }
   S.busy = false; render();
 }
-async function loadMine(){ const r = await api('mine'); S.mine = r.mine || {}; }
+async function loadMine(){ if(S.me?.admin){ S.mine = {}; return; } const r = await api('mine'); S.mine = r.mine || {}; }
+async function doAdmin(){
+  const key = $('#admk').value; S.busy = true; S.err = ''; S.showAdm = true; render();
+  try{ await api('summary', {}, {admin: key, curso: S.curso}); S.me = {name: 'Administración', role: 'docente', admin: true, key}; S.adm = key; store(); S.showAdm = false; S.group = null; S.draft = null; location.hash = 'resumen'; }
+  catch(e){ S.err = /docentes|PIN|evaluador/.test(e.message) ? 'Clave de administración incorrecta.' : e.message; }
+  S.busy = false; render();
+}
 
 function myEval(g){ return S.mine?.[g] || null; }
 function vGrupos(a){
+  if(S.me?.admin){ a.innerHTML = '<h2>Modo administración</h2><p class="lead">En este modo no se evalúa. Usa «Resumen» para ver y exportar las notas, o «Cargar planilla» para administrar las planillas. Para evaluar, sal y entra con tu nombre y PIN.</p>'; return; }
   const gs = groups();
   a.innerHTML = `<h2>Elige un grupo para evaluar</h2><p class="lead">Marca el nivel de logro de cada indicador para cada integrante. Cuando todos estén completos podrás registrar las notas; después ya no se pueden cambiar.</p>
   <div class="grid">${gs.map(g => { const e = myEval(g.g); const st = e?.status === 'final' ? '<span class="tag ok">Registrado</span>' : e ? '<span class="tag dr">En curso</span>' : '<span class="tag">Pendiente</span>';
@@ -360,7 +369,7 @@ function alert2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT
 function confirm2(t, b){ return new Promise(res => { const d = $('#dlg'); $('#dlgT').textContent = t; $('#dlgB').textContent = b; $('#dlgNo').style.display = ''; $('#dlgOk').textContent = 'Confirmar'; $('#dlgOk').onclick = () => { d.close(); res(true); }; $('#dlgNo').onclick = () => { d.close(); res(false); }; d.showModal(); }); }
 
 document.addEventListener('input', ev => { if(ev.target.id === 'adm') S.adm = ev.target.value; if(ev.target.id === 'pname') S.pname = ev.target.value; });
-document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } });
+document.addEventListener('submit', ev => { if(ev.target.id === 'pinf'){ ev.preventDefault(); doLogin(); } if(ev.target.id === 'admf'){ ev.preventDefault(); doAdmin(); } });
 document.addEventListener('click', async ev => {
   if(ev.target.id === 'out'){ ev.preventDefault(); if(S.registering != null) return alert2('Espera un momento', 'Se están registrando las notas.'); if(saveT){ clearTimeout(saveT); saveT = null; saveMine('draft'); } await saveChain; S.me = null; S.mine = {}; S.all = null; S.group = null; S.draft = null; S.draftFor = null; store(); location.hash = 'evaluar'; await boot(); return; }
   const t = ev.target.closest('button'); if(!t) return;
@@ -405,7 +414,7 @@ async function switchCurso(id, toResumen){
   S.curso = id; storeCurso(); S.all = null; S.mine = {}; S.group = null; S.draft = null; S.preview = null;
   $('#app').innerHTML = '<p class="lead">Cargando planilla…</p>';
   try{ await loadInfo();
-    if(S.me){ try{ const r = await api('login'); S.me = {...r.me, pin: S.me.pin}; store(); await loadMine(); }catch(e){ S.me = null; store(); S.err = 'No figuras como evaluador en esta planilla; elige tu nombre.'; } }
+    if(S.me && !S.me.admin){ try{ const r = await api('login'); S.me = {...r.me, pin: S.me.pin}; store(); await loadMine(); }catch(e){ S.me = null; store(); S.err = 'No figuras como evaluador en esta planilla; elige tu nombre.'; } }
   }catch(e){ S.fatal = e.message; }
   if(toResumen && isDoc()) location.hash = 'resumen'; render();
 }
@@ -413,7 +422,7 @@ async function boot(){
   S.fatal = ''; $('#app').innerHTML = '<p class="lead">Conectando con el servidor…</p>'; try{ S.curso = localStorage.getItem('capstone-curso') || ''; }catch(e){}
   try{
     await loadInfo();
-    try{ const saved = JSON.parse(localStorage.getItem('capstone-me') || 'null'); if(saved && !S.me){ S.me = saved; const r = await api('login'); S.me = {...r.me, pin: saved.pin}; await loadMine(); } }catch(e){ S.me = null; store(); }
+    try{ const saved = JSON.parse(localStorage.getItem('capstone-me') || 'null'); if(saved && !S.me){ S.me = saved; if(saved.admin){ await api('summary'); S.adm = saved.key; } else { const r = await api('login'); S.me = {...r.me, pin: saved.pin}; await loadMine(); } } }catch(e){ S.me = null; store(); }
   }catch(e){ S.fatal = e.message + '. Revisa tu conexión o la URL del servidor.'; }
   route();
 }
